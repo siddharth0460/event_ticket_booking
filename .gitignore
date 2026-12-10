@@ -1,7 +1,25 @@
+
+# Dependencies
 node_modules/
+
+# Environment variables
 .env
 .env.*
 !.env.example
+
+# Build outputs
 dist/
+build/
 coverage/
+
+# Logs
+*.log
+
+# Operating system
 .DS_Store
+
+# IDE
+.vscode/
+
+# Generated files
+*.tsbuildinfo
