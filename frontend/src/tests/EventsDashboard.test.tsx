@@ -1,10 +1,32 @@
 import { screen, waitFor } from "@testing-library/react";
+import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { MainLayout } from "../components/layout/MainLayout";
 import { AppRoutes } from "../routes/AppRoutes";
 import { apiClient } from "../services/apiClient";
-import type { EventItem } from "../types/api.types";
+import * as authService from "../services/authService";
+import type { EventItem, User } from "../types/api.types";
+import { TOKEN_STORAGE_KEY } from "../utils/tokenStorage";
 import { renderWithProviders } from "./utils/testUtils";
+
+function createFakeJwt(expOffsetSeconds = 3600): string {
+  const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payload = btoa(
+    JSON.stringify({
+      sub: "user-1",
+      exp: Math.floor(Date.now() / 1000) + expOffsetSeconds,
+    })
+  );
+  return `${header}.${payload}.signature`;
+}
+
+const sampleUser: User = {
+  id: "user-1",
+  name: "Alice Johnson",
+  email: "alice@example.com",
+  role: "USER",
+  createdAt: "2026-12-11T00:00:00.000Z",
+};
 
 const sampleEvents: EventItem[] = [
   {
@@ -37,7 +59,14 @@ const sampleEvents: EventItem[] = [
   },
 ];
 
-function renderDashboard() {
+function renderDashboard({ authenticated = true } = {}) {
+  if (authenticated) {
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, createFakeJwt(3600));
+    vi.spyOn(authService, "getCurrentUser").mockResolvedValueOnce(sampleUser);
+  } else {
+    sessionStorage.clear();
+  }
+
   return renderWithProviders(
     <MainLayout>
       <AppRoutes />
@@ -80,20 +109,23 @@ describe("Events Dashboard", () => {
     });
   });
 
-  it("2. displays loading state while fetching events", () => {
+  it("2. displays skeleton loading state while fetching events", async () => {
     vi.spyOn(apiClient, "get").mockReturnValueOnce(new Promise(() => {}));
 
     renderDashboard();
 
+    expect(
+      await screen.findByText(/loading upcoming events/i)
+    ).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(
       /loading upcoming events/i
     );
   });
 
-  it("3. displays API error state and retries when Try Again is clicked", async () => {
+  it("3. displays friendly error state on API failure and retries when Try Again is clicked", async () => {
     const getSpy = vi
       .spyOn(apiClient, "get")
-      .mockRejectedValueOnce(new Error("Service unavailable"))
+      .mockRejectedValueOnce(new Error("We couldn't load events right now."))
       .mockResolvedValueOnce({
         data: {
           success: true,
@@ -105,7 +137,7 @@ describe("Events Dashboard", () => {
     const { user } = renderDashboard();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /service unavailable/i
+      /we couldn't load events right now/i
     );
 
     await user.click(screen.getByRole("button", { name: /try again/i }));
@@ -301,18 +333,76 @@ describe("Events Dashboard", () => {
     });
   });
 
-  it("9. offers a Sign In CTA when an unauthenticated user hits a 401 error on /events", async () => {
-    vi.spyOn(apiClient, "get").mockRejectedValueOnce(
-      new Error("Missing or invalid Authorization header")
+  it("9. redirects unauthenticated visitors on /events to login with friendly message instead of hitting API", () => {
+    const getSpy = vi.spyOn(apiClient, "get");
+
+    renderDashboard({ authenticated: false });
+
+    expect(
+      screen.getByRole("heading", { name: /sign in to your account/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /please sign in to continue/i
     );
+    expect(getSpy).not.toHaveBeenCalled();
+  });
+
+  it("10. translates 500 server errors cleanly and verifies Authorization Bearer interceptor", async () => {
+    const serverError = new AxiosError(
+      "Request failed with status code 500",
+      "ERR_BAD_RESPONSE",
+      undefined,
+      undefined,
+      {
+        status: 500,
+        statusText: "Internal Server Error",
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: {
+          success: false,
+          error: {
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Internal server error",
+          },
+        },
+      }
+    );
+
+    vi.spyOn(apiClient, "get").mockRejectedValueOnce(serverError);
 
     renderDashboard();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /missing or invalid authorization header/i
-    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/temporary issue on our end/i);
+    expect(alert).not.toHaveTextContent(/internal server error/i);
+
+    // Request interceptor attaches Bearer token cleanly
+    const token = createFakeJwt(3600);
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    const handler = apiClient.interceptors.request as unknown as {
+      handlers: Array<{
+        fulfilled: (cfg: { headers: Record<string, string> }) => {
+          headers: Record<string, string>;
+        };
+      }>;
+    };
+    const updatedConfig = handler.handlers[0].fulfilled({ headers: {} });
+    expect(updatedConfig.headers.Authorization).toBe(`Bearer ${token}`);
+  });
+
+  it("11. displays empty catalog state when no upcoming events exist without filters", async () => {
+    vi.spyOn(apiClient, "get").mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: [],
+        meta: { page: 1, limit: 9, total: 0, totalPages: 0 },
+      },
+    });
+
+    renderDashboard();
+
     expect(
-      screen.getByRole("button", { name: /sign in to browse events/i })
+      await screen.findByText(/no events are available at the moment/i)
     ).toBeInTheDocument();
   });
 });

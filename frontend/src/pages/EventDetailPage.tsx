@@ -14,7 +14,7 @@ import { formatEventDate } from "../utils/formatters";
 
 export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
   const [event, setEvent] = useState<EventItem | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -22,8 +22,12 @@ export function EventDetailPage() {
 
   const loadEvent = useCallback(
     async (silent = false) => {
+      if (isAuthLoading || !isAuthenticated) {
+        return;
+      }
+
       if (!id) {
-        setError("Missing event identifier.");
+        setError("We couldn't find that event.");
         setIsLoading(false);
         return;
       }
@@ -39,7 +43,10 @@ export function EventDetailPage() {
       } catch (err) {
         if (!silent) {
           setError(
-            getApiErrorMessage(err, "Unable to load event details.")
+            getApiErrorMessage(
+              err,
+              "We couldn't load this event right now. Please try again."
+            )
           );
         }
       } finally {
@@ -48,7 +55,7 @@ export function EventDetailPage() {
         }
       }
     },
-    [id]
+    [id, isAuthLoading, isAuthenticated]
   );
 
   useEffect(() => {
@@ -67,20 +74,11 @@ export function EventDetailPage() {
           message={error}
           onRetry={() => void loadEvent(false)}
         />
-        <div className="flex flex-wrap gap-3">
-          {!isAuthenticated && (
-            <Link to="/login">
-              <Button variant="primary" size="sm">
-                Sign In to View Event
-              </Button>
-            </Link>
-          )}
-          <Link to="/events">
-            <Button variant="secondary" size="sm">
-              Back to Events
-            </Button>
-          </Link>
-        </div>
+        <Link to="/events">
+          <Button variant="secondary" size="sm">
+            Back to Events
+          </Button>
+        </Link>
       </div>
     );
   }

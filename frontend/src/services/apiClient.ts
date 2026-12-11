@@ -1,6 +1,11 @@
 import axios from "axios";
 import { appEnv } from "../utils/env";
-import { clearStoredToken, getStoredToken } from "../utils/tokenStorage";
+import {
+  clearStoredToken,
+  getStoredToken,
+  isTokenExpired,
+  setAuthNotice,
+} from "../utils/tokenStorage";
 
 export const apiClient = axios.create({
   baseURL: appEnv.apiBaseUrl,
@@ -13,7 +18,13 @@ export const apiClient = axios.create({
 apiClient.interceptors.request.use((config) => {
   const token = getStoredToken();
   if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+    if (isTokenExpired(token)) {
+      clearStoredToken();
+      setAuthNotice("Your session has expired. Please sign in again.");
+      window.dispatchEvent(new Event("auth:unauthorized"));
+    } else {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
   }
   return config;
 });
@@ -29,6 +40,7 @@ apiClient.interceptors.response.use(
 
       if (!isCredentialSubmit) {
         clearStoredToken();
+        setAuthNotice("Your session has expired. Please sign in again.");
         window.dispatchEvent(new Event("auth:unauthorized"));
       }
     }

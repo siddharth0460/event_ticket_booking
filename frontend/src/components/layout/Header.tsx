@@ -34,17 +34,19 @@ export function Header() {
           <NavLink to="/" end className={navLinkClass}>
             Home
           </NavLink>
-          <NavLink to="/events" className={navLinkClass}>
-            Events
-          </NavLink>
           {isAuthenticated && (
-            <NavLink to="/bookings" className={navLinkClass}>
-              My Bookings
-            </NavLink>
+            <>
+              <NavLink to="/events" className={navLinkClass}>
+                Events
+              </NavLink>
+              <NavLink to="/bookings" className={navLinkClass}>
+                My Bookings
+              </NavLink>
+            </>
           )}
           {isAdmin && (
             <NavLink to="/admin" className={navLinkClass}>
-              Admin
+              Manage Events
             </NavLink>
           )}
         </nav>
@@ -56,7 +58,7 @@ export function Header() {
                 <span className="max-w-[160px] truncate font-medium">
                   {user.name}
                 </span>
-                <Badge tone={isAdmin ? "indigo" : "neutral"}>{user.role}</Badge>
+                {isAdmin && <Badge tone="indigo">Admin</Badge>}
               </div>
               <Button variant="secondary" size="sm" onClick={logout}>
                 Sign out
@@ -117,21 +119,23 @@ export function Header() {
             >
               Home
             </NavLink>
-            <NavLink
-              to="/events"
-              className={navLinkClass}
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Events
-            </NavLink>
             {isAuthenticated && (
-              <NavLink
-                to="/bookings"
-                className={navLinkClass}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                My Bookings
-              </NavLink>
+              <>
+                <NavLink
+                  to="/events"
+                  className={navLinkClass}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  Events
+                </NavLink>
+                <NavLink
+                  to="/bookings"
+                  className={navLinkClass}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  My Bookings
+                </NavLink>
+              </>
             )}
             {isAdmin && (
               <NavLink
@@ -139,7 +143,7 @@ export function Header() {
                 className={navLinkClass}
                 onClick={() => setMobileMenuOpen(false)}
               >
-                Admin
+                Manage Events
               </NavLink>
             )}
           </nav>
@@ -149,9 +153,7 @@ export function Header() {
               <>
                 <div className="flex items-center justify-between gap-2 px-1 text-sm text-slate-700">
                   <span className="truncate font-medium">{user.name}</span>
-                  <Badge tone={isAdmin ? "indigo" : "neutral"}>
-                    {user.role}
-                  </Badge>
+                  {isAdmin && <Badge tone="indigo">Admin</Badge>}
                 </div>
                 <Button
                   variant="secondary"

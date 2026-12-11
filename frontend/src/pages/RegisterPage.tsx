@@ -62,7 +62,10 @@ export function RegisterPage() {
     <div className="mx-auto max-w-md py-6">
       <div className="rounded-2xl border border-slate-200 border-t-4 border-t-indigo-600 bg-white p-6 shadow-xs sm:p-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
+            EventPass
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
             Create your account
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -112,6 +115,7 @@ export function RegisterPage() {
             autoComplete="new-password"
             placeholder="At least 8 characters"
             hint="Use 8+ characters including at least one letter and one number."
+            showPasswordToggle
             value={values.password}
             onChange={(e) => {
               setValues((prev) => ({ ...prev, password: e.target.value }));
@@ -126,6 +130,7 @@ export function RegisterPage() {
             name="confirmPassword"
             autoComplete="new-password"
             placeholder="Re-enter your password"
+            showPasswordToggle
             value={values.confirmPassword}
             onChange={(e) => {
               setValues((prev) => ({

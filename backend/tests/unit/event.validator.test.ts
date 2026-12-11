@@ -78,10 +78,19 @@ describe("Event Zod Validators (unit)", () => {
     expect(badDateRange.success).toBe(false);
   });
 
-  it("requires positive integer additionalSeats in addSeatsSchema and non-empty updateEventSchema", () => {
+  it("requires positive integer seats or additionalSeats in addSeatsSchema, rejects conflicts/missing, and allows updateEventSchema non-empty", () => {
     expect(addSeatsSchema.safeParse({ additionalSeats: 0 }).success).toBe(false);
     expect(addSeatsSchema.safeParse({ additionalSeats: 1.5 }).success).toBe(false);
     expect(addSeatsSchema.safeParse({ additionalSeats: 25 }).success).toBe(true);
+    expect(addSeatsSchema.parse({ seats: 50 })).toEqual({ additionalSeats: 50 });
+    expect(addSeatsSchema.parse({ seats: 25, additionalSeats: 25 })).toEqual({
+      additionalSeats: 25,
+    });
+    expect(addSeatsSchema.safeParse({}).success).toBe(false);
+    expect(
+      addSeatsSchema.safeParse({ seats: 50, additionalSeats: 20 }).success
+    ).toBe(false);
+    expect(addSeatsSchema.safeParse({ seats: "50" }).success).toBe(false);
     expect(updateEventSchema.safeParse({}).success).toBe(false);
   });
 

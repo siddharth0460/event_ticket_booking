@@ -350,18 +350,30 @@ describe("Authentication Pages, Session Handling & Route Guards", () => {
     ).toBeInTheDocument();
   });
 
-  it("10. offers Sign In CTA on EventDetailPage when unauthenticated user cannot load event", async () => {
-    vi.spyOn(apiClient, "get").mockRejectedValueOnce(
-      new Error("Missing or invalid Authorization header")
-    );
+  it("10. redirects unauthenticated /events/:id access to login with friendly notice", () => {
+    const getSpy = vi.spyOn(apiClient, "get");
 
     renderApp(["/events/evt-1"]);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /missing or invalid authorization header/i
-    );
     expect(
-      screen.getByRole("button", { name: /sign in to view event/i })
+      screen.getByRole("heading", { name: /sign in to your account/i })
     ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /please sign in to continue/i
+    );
+    expect(getSpy).not.toHaveBeenCalled();
+  });
+
+  it("11. toggles password visibility on login and registration forms", async () => {
+    const { user } = renderApp(["/login"]);
+    const passwordInput = screen.getByLabelText(/^password$/i);
+    expect(passwordInput).toHaveAttribute("type", "password");
+
+    const toggleBtn = screen.getByRole("button", { name: /show secret value/i });
+    await user.click(toggleBtn);
+    expect(passwordInput).toHaveAttribute("type", "text");
+
+    await user.click(screen.getByRole("button", { name: /hide secret value/i }));
+    expect(passwordInput).toHaveAttribute("type", "password");
   });
 });

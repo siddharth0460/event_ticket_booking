@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Button } from "../components/common/Button";
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorAlert } from "../components/common/ErrorAlert";
-import { LoadingSpinner } from "../components/common/LoadingSpinner";
 import { Pagination } from "../components/common/Pagination";
 import { EventCard } from "../components/events/EventCard";
 import {
@@ -13,11 +12,48 @@ import {
 } from "../components/events/EventFilters";
 import { useAuth } from "../hooks/useAuth";
 import { useDebounce } from "../hooks/useDebounce";
-import { fetchEvents } from "../services/eventService";
+import { fetchEvents, hasActiveEventFilters } from "../services/eventService";
 import type { EventItem, PaginationMeta } from "../types/api.types";
 import { getApiErrorMessage } from "../utils/errorParser";
 
 const PAGE_LIMIT = 9;
+
+function EventsSkeletonGrid() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading upcoming events..."
+      className="space-y-4"
+    >
+      <p className="sr-only">Loading upcoming events...</p>
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div
+            key={index}
+            className="animate-pulse rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+          >
+            <div className="flex items-center justify-between">
+              <div className="h-5 w-24 rounded-full bg-slate-200" />
+              <div className="h-4 w-16 rounded bg-slate-100" />
+            </div>
+            <div className="mt-4 h-6 w-3/4 rounded bg-slate-200" />
+            <div className="mt-2 h-4 w-full rounded bg-slate-100" />
+            <div className="mt-1 h-4 w-2/3 rounded bg-slate-100" />
+            <div className="mt-5 space-y-2">
+              <div className="h-4 w-1/2 rounded bg-slate-100" />
+              <div className="h-4 w-2/3 rounded bg-slate-100" />
+            </div>
+            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+              <div className="h-6 w-20 rounded bg-slate-200" />
+              <div className="h-8 w-24 rounded-lg bg-slate-200" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function getFilterRangeError(filters: EventFilterState): string | null {
   if (
@@ -46,7 +82,7 @@ function getFilterRangeError(filters: EventFilterState): string | null {
 
 export function EventsDashboardPage() {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
   const [filters, setFilters] = useState<EventFilterState>(
     DEFAULT_EVENT_FILTERS
@@ -99,7 +135,7 @@ export function EventsDashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (rangeError) {
+    if (isAuthLoading || !isAuthenticated || rangeError) {
       return;
     }
 
@@ -120,7 +156,10 @@ export function EventsDashboardPage() {
       .catch((err) => {
         if (!isActive) return;
         setError(
-          getApiErrorMessage(err, "Unable to load upcoming events right now.")
+          getApiErrorMessage(
+            err,
+            "We couldn't load events right now. Please try again."
+          )
         );
       })
       .finally(() => {
@@ -132,7 +171,16 @@ export function EventsDashboardPage() {
     return () => {
       isActive = false;
     };
-  }, [effectiveFilters, page, reloadKey, rangeError]);
+  }, [
+    isAuthLoading,
+    isAuthenticated,
+    effectiveFilters,
+    page,
+    reloadKey,
+    rangeError,
+  ]);
+
+  const filtersActive = hasActiveEventFilters(filters);
 
   return (
     <section className="space-y-6">
@@ -161,32 +209,30 @@ export function EventsDashboardPage() {
       />
 
       {isLoading ? (
-        <LoadingSpinner label="Loading upcoming events..." fullPage />
+        <EventsSkeletonGrid />
       ) : error ? (
-        <div className="space-y-4">
-          <ErrorAlert
-            title="Could not load events"
-            message={error}
-            onRetry={() => setReloadKey((k) => k + 1)}
-          />
-          {!isAuthenticated && (
-            <Link to="/login" className="inline-block">
-              <Button variant="primary" size="sm">
-                Sign In to Browse Events
-              </Button>
-            </Link>
-          )}
-        </div>
-      ) : events.length === 0 ? (
-        <EmptyState
-          title="No upcoming events match your criteria"
-          description="Try clearing or adjusting your search terms, category, date, or price filters."
-          action={
-            <Button variant="primary" onClick={handleResetFilters}>
-              Reset Filters
-            </Button>
-          }
+        <ErrorAlert
+          title="Could not load events"
+          message={error}
+          onRetry={() => setReloadKey((k) => k + 1)}
         />
+      ) : events.length === 0 ? (
+        filtersActive ? (
+          <EmptyState
+            title="No upcoming events match your criteria"
+            description="Try clearing or adjusting your search terms, category, date, or price filters."
+            action={
+              <Button variant="primary" onClick={handleResetFilters}>
+                Reset Filters
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            title="No events are available at the moment."
+            description="Check back soon for upcoming concerts, workshops, and conferences."
+          />
+        )
       ) : (
         <>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">

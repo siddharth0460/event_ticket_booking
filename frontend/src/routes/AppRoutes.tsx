@@ -15,8 +15,22 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
-      <Route path="/events" element={<EventsDashboardPage />} />
-      <Route path="/events/:id" element={<EventDetailPage />} />
+      <Route
+        path="/events"
+        element={
+          <ProtectedRoute>
+            <EventsDashboardPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/events/:id"
+        element={
+          <ProtectedRoute>
+            <EventDetailPage />
+          </ProtectedRoute>
+        }
+      />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/unauthorized" element={<UnauthorizedPage />} />

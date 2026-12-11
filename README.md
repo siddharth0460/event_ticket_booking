@@ -381,11 +381,13 @@ npm run test:coverage    # Generate v8 coverage report
 
 ### Latest Verified Test & Coverage Results
 
+Full suite breakdown, commands, and per-file counts are documented in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+
 | Suite | Command | Suites / Files | Tests Passed | Failed | Skipped | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Backend** | `npm run test:coverage` | 13 / 13 | 89 / 89 | 0 | 0 | 92.24% | 72.24% | 97.70% | 92.00% |
-| **Frontend** | `npm run test:coverage` | 6 / 6 | 46 / 46 | 0 | 0 | 93.92% | 88.13% | 86.75% | 93.92% |
-| **Combined** | — | **19 / 19** | **135 / 135** | **0** | **0** | — | — | — | — |
+| **Backend** | `npm run test:coverage -- --verbose` | 13 / 13 | 90 / 90 | 0 | 0 | 92.55% | 74.09% | 97.75% | 92.32% |
+| **Frontend** | `npm run test:coverage` | 7 / 7 | 51 / 51 | 0 | 0 | 93.93% | 88.32% | 86.75% | 93.93% |
+| **Combined** | — | **20 / 20** | **141 / 141** | **0** | **0** | — | — | — | — |
 
 Both `npm run typecheck` (`tsc --noEmit`) and production builds (`backend`: `npm run build:prod`; `frontend`: `npm run build`) pass with `0` errors.
 

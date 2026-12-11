@@ -426,5 +426,73 @@ describe("Event Management API Integration", () => {
         .send({ additionalSeats: 10 });
       expect(pastRes.status).toBe(400);
     });
+
+    it("18. supports PDF { seats: 50 } format, rejects missing/invalid/conflicting add-seats payloads, and preserves 404/403", async () => {
+      const event = await createSampleEvent({
+        eventCode: "EVT-SEATS-PDF",
+        totalSeats: 100,
+        availableSeats: 40,
+      });
+
+      // PDF format: { "seats": 50 } succeeds and increases availableSeats by exactly 50
+      const pdfRes = await request(app)
+        .post(`/api/events/${event.id}/add-seats`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ seats: 50 });
+      expect(pdfRes.status).toBe(200);
+      expect(pdfRes.body.data).toMatchObject({
+        totalSeats: 150,
+        availableSeats: 90,
+      });
+
+      // Both supplied with matching values succeeds
+      const matchingRes = await request(app)
+        .post(`/api/events/${event.id}/add-seats`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ seats: 10, additionalSeats: 10 });
+      expect(matchingRes.status).toBe(200);
+      expect(matchingRes.body.data.availableSeats).toBe(100);
+
+      // Missing seat count rejected
+      const missingRes = await request(app)
+        .post(`/api/events/${event.id}/add-seats`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({});
+      expect(missingRes.status).toBe(400);
+
+      // Invalid values rejected (-5, 1.5, string)
+      for (const badPayload of [
+        { seats: -5 },
+        { seats: 1.5 },
+        { seats: "50" },
+      ]) {
+        const badRes = await request(app)
+          .post(`/api/events/${event.id}/add-seats`)
+          .set("Authorization", `Bearer ${adminToken}`)
+          .send(badPayload);
+        expect(badRes.status).toBe(400);
+      }
+
+      // Conflicting values rejected
+      const conflictPayloadRes = await request(app)
+        .post(`/api/events/${event.id}/add-seats`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ seats: 50, additionalSeats: 25 });
+      expect(conflictPayloadRes.status).toBe(400);
+
+      // Existing 404 for nonexistent event
+      const notFoundRes = await request(app)
+        .post("/api/events/00000000-0000-4000-8000-000000000000/add-seats")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ seats: 50 });
+      expect(notFoundRes.status).toBe(404);
+
+      // Existing 403 for non-admin user
+      const forbiddenRes = await request(app)
+        .post(`/api/events/${event.id}/add-seats`)
+        .set("Authorization", `Bearer ${userToken}`)
+        .send({ seats: 50 });
+      expect(forbiddenRes.status).toBe(403);
+    });
   });
 });

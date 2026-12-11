@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../components/common/Button";
 import { EmptyState } from "../components/common/EmptyState";
@@ -13,20 +13,17 @@ import {
 } from "../components/events/EventFilters";
 import { MainLayout } from "../components/layout/MainLayout";
 import { AppRoutes } from "../routes/AppRoutes";
-import { apiClient } from "../services/apiClient";
 import type { EventItem } from "../types/api.types";
+import { getApiErrorMessage } from "../utils/errorParser";
 import { renderWithProviders, renderWithUser } from "./utils/testUtils";
 
 describe("Frontend Infrastructure & Reusable Components", () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
-  it("renders MainLayout with Header, Footer, and connected API health status", async () => {
-    vi.spyOn(apiClient, "get").mockResolvedValueOnce({
-      data: { status: "ok", message: "Event Booking API is running" },
-    });
-
+  it("renders customer-facing HomePage without developer diagnostic cards or raw stack copy", () => {
     renderWithProviders(
       <MainLayout>
         <AppRoutes />
@@ -38,36 +35,61 @@ describe("Frontend Infrastructure & Reusable Components", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: /discover upcoming live events/i,
+        name: /discover upcoming events/i,
       })
     ).toBeInTheDocument();
     expect(
-      await screen.findByText(/event booking api is running/i)
+      screen.getByRole("button", { name: /sign in to browse events/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/event ticket booking system\./i)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/backend api connectivity/i)
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/status:\s*ok/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/built with react/i)
+    ).not.toBeInTheDocument();
+
+    // Footer verification
+    const footer = screen.getByRole("contentinfo");
+    expect(
+      within(footer).getByText(/discover events\. book your experience\./i)
+    ).toBeInTheDocument();
+    expect(
+      within(footer).getByRole("link", { name: /^home$/i })
+    ).toHaveAttribute("href", "/");
+    expect(
+      within(footer).getByRole("link", { name: /explore events/i })
+    ).toHaveAttribute("href", "/events");
+    expect(
+      within(footer).getByRole("link", { name: /my bookings/i })
+    ).toHaveAttribute("href", "/bookings");
+    expect(
+      within(footer).getByRole("link", { name: /^sign in$/i })
+    ).toHaveAttribute("href", "/login");
+    expect(
+      within(footer).getByRole("link", { name: /^create account$/i })
+    ).toHaveAttribute("href", "/register");
+    expect(
+      within(footer).getByText(/© 2026 eventpass\. all rights reserved\./i)
+    ).toBeInTheDocument();
+    expect(
+      within(footer).queryByRole("link", { name: /contact|help center/i })
+    ).not.toBeInTheDocument();
   });
 
-  it("renders ErrorAlert with retry handler when API health fails", async () => {
-    const getSpy = vi
-      .spyOn(apiClient, "get")
-      .mockRejectedValueOnce(new Error("Network offline"))
-      .mockResolvedValueOnce({
-        data: { status: "ok", message: "Recovered" },
-      });
-
-    const { user } = renderWithProviders(
-      <MainLayout>
-        <AppRoutes />
-      </MainLayout>
+  it("translates technical backend and network errors into friendly customer messages", () => {
+    expect(
+      getApiErrorMessage(new Error("Missing or invalid Authorization header"))
+    ).toMatch(/please sign in to continue/i);
+    expect(
+      getApiErrorMessage(new Error("Internal server error"), "Fallback")
+    ).toBe("Fallback");
+    expect(
+      getApiErrorMessage(new Error("Network offline"))
+    ).toMatch(/unable to connect right now/i);
+    expect(getApiErrorMessage(new Error("AxiosError"), "Try again")).toBe(
+      "Try again"
     );
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /network offline/i
-    );
-
-    await user.click(screen.getByRole("button", { name: /try again/i }));
-    expect(getSpy).toHaveBeenCalledTimes(2);
-    expect(await screen.findByText(/recovered/i)).toBeInTheDocument();
   });
 
   it("redirects unauthenticated users from protected /bookings route to /login", () => {
