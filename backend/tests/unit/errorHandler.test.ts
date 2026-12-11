@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, jest } from "@jest/globals";
 import type { NextFunction, Request, Response } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -6,8 +6,8 @@ import { errorHandler } from "../../src/middleware/errorHandler";
 import { NotFoundError } from "../../src/utils/AppError";
 
 function createMockResponse() {
-  const json = vi.fn();
-  const status = vi.fn(() => ({ json }));
+  const json = jest.fn((_body?: unknown) => undefined);
+  const status = jest.fn((_code: number) => ({ json }));
   return {
     res: { status } as unknown as Response,
     status,
@@ -16,7 +16,7 @@ function createMockResponse() {
 }
 
 const mockReq = {} as Request;
-const mockNext = vi.fn() as NextFunction;
+const mockNext = jest.fn() as unknown as NextFunction;
 
 describe("errorHandler middleware", () => {
   it("should serialize AppError instances cleanly", () => {

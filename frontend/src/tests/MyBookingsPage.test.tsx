@@ -3,9 +3,21 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MainLayout } from "../components/layout/MainLayout";
 import { AppRoutes } from "../routes/AppRoutes";
-import { apiClient, TOKEN_STORAGE_KEY } from "../services/apiClient";
+import { apiClient } from "../services/apiClient";
 import type { BookingItem, EventItem, User } from "../types/api.types";
+import { setStoredToken } from "../utils/tokenStorage";
 import { renderWithProviders } from "./utils/testUtils";
+
+function createFakeJwt(expOffsetSeconds = 3600): string {
+  const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payload = btoa(
+    JSON.stringify({
+      sub: "user-1",
+      exp: Math.floor(Date.now() / 1000) + expOffsetSeconds,
+    })
+  );
+  return `${header}.${payload}.signature`;
+}
 
 const sampleUser: User = {
   id: "user-1",
@@ -89,7 +101,7 @@ function renderMyBookings() {
 
 describe("My Bookings Page", () => {
   beforeEach(() => {
-    localStorage.setItem(TOKEN_STORAGE_KEY, "valid-test-token");
+    setStoredToken(createFakeJwt(3600));
   });
 
   it("1 & 8. displays booking list separated into Confirmed and Cancelled sections with all required details and disables cancel for started events", async () => {

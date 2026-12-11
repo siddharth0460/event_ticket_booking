@@ -4,6 +4,7 @@ import helmet from "helmet";
 import { env } from "./config/env";
 import { errorHandler } from "./middleware/errorHandler";
 import { notFoundHandler } from "./middleware/notFound";
+import { requestLogger } from "./middleware/requestLogger";
 import apiRouter from "./routes";
 
 const app = express();
@@ -20,6 +21,7 @@ app.use(
   })
 );
 app.use(express.json({ limit: "10kb" }));
+app.use(requestLogger);
 
 app.use("/api", apiRouter);
 

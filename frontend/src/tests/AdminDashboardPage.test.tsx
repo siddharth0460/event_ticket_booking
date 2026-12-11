@@ -3,9 +3,21 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MainLayout } from "../components/layout/MainLayout";
 import { AppRoutes } from "../routes/AppRoutes";
-import { apiClient, TOKEN_STORAGE_KEY } from "../services/apiClient";
+import { apiClient } from "../services/apiClient";
 import type { EventItem, User } from "../types/api.types";
+import { setStoredToken } from "../utils/tokenStorage";
 import { renderWithProviders } from "./utils/testUtils";
+
+function createFakeJwt(expOffsetSeconds = 3600): string {
+  const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payload = btoa(
+    JSON.stringify({
+      sub: "admin-1",
+      exp: Math.floor(Date.now() / 1000) + expOffsetSeconds,
+    })
+  );
+  return `${header}.${payload}.signature`;
+}
 
 const adminUser: User = {
   id: "admin-1",
@@ -65,7 +77,7 @@ function renderAdminDashboard() {
 
 describe("Admin Dashboard", () => {
   beforeEach(() => {
-    localStorage.setItem(TOKEN_STORAGE_KEY, "valid-admin-token");
+    setStoredToken(createFakeJwt(3600));
   });
 
   it("1. renders admin dashboard with events table, capacity metrics, and event details modal", async () => {

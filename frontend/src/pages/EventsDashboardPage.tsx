@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../components/common/Button";
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorAlert } from "../components/common/ErrorAlert";
@@ -11,6 +11,7 @@ import {
   EventFilters,
   type EventFilterState,
 } from "../components/events/EventFilters";
+import { useAuth } from "../hooks/useAuth";
 import { useDebounce } from "../hooks/useDebounce";
 import { fetchEvents } from "../services/eventService";
 import type { EventItem, PaginationMeta } from "../types/api.types";
@@ -45,6 +46,7 @@ function getFilterRangeError(filters: EventFilterState): string | null {
 
 export function EventsDashboardPage() {
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
 
   const [filters, setFilters] = useState<EventFilterState>(
     DEFAULT_EVENT_FILTERS
@@ -160,11 +162,20 @@ export function EventsDashboardPage() {
       {isLoading ? (
         <LoadingSpinner label="Loading upcoming events..." fullPage />
       ) : error ? (
-        <ErrorAlert
-          title="Could not load events"
-          message={error}
-          onRetry={() => setReloadKey((k) => k + 1)}
-        />
+        <div className="space-y-4">
+          <ErrorAlert
+            title="Could not load events"
+            message={error}
+            onRetry={() => setReloadKey((k) => k + 1)}
+          />
+          {!isAuthenticated && (
+            <Link to="/login" className="inline-block">
+              <Button variant="primary" size="sm">
+                Sign In to Browse Events
+              </Button>
+            </Link>
+          )}
+        </div>
       ) : events.length === 0 ? (
         <EmptyState
           title="No upcoming events match your criteria"

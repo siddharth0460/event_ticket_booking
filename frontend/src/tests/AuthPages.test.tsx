@@ -3,6 +3,7 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { MainLayout } from "../components/layout/MainLayout";
 import { AppRoutes } from "../routes/AppRoutes";
+import { apiClient } from "../services/apiClient";
 import * as authService from "../services/authService";
 import type { User } from "../types/api.types";
 import { TOKEN_STORAGE_KEY } from "../utils/tokenStorage";
@@ -55,6 +56,13 @@ describe("Authentication Pages, Session Handling & Route Guards", () => {
     const loginSpy = vi
       .spyOn(authService, "loginUser")
       .mockReturnValueOnce(loginPromise);
+    vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: {
+        success: true,
+        data: [],
+        meta: { page: 1, limit: 9, total: 0, totalPages: 0 },
+      },
+    });
 
     const { user } = renderApp(["/login"]);
 
@@ -145,6 +153,13 @@ describe("Authentication Pages, Session Handling & Route Guards", () => {
     const registerSpy = vi
       .spyOn(authService, "registerUser")
       .mockResolvedValueOnce({ user: sampleUser, token: validToken });
+    vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: {
+        success: true,
+        data: [],
+        meta: { page: 1, limit: 9, total: 0, totalPages: 0 },
+      },
+    });
 
     const { user } = renderApp(["/register"]);
 
@@ -175,6 +190,9 @@ describe("Authentication Pages, Session Handling & Route Guards", () => {
     // Hydrated session allows /bookings
     sessionStorage.setItem(TOKEN_STORAGE_KEY, createFakeJwt(3600));
     vi.spyOn(authService, "getCurrentUser").mockResolvedValueOnce(sampleUser);
+    vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: { success: true, data: [] },
+    });
 
     renderApp(["/bookings"]);
     expect(
@@ -205,6 +223,9 @@ describe("Authentication Pages, Session Handling & Route Guards", () => {
   it("7. blocks non-admin USER from /admin route while allowing ADMIN access", async () => {
     sessionStorage.setItem(TOKEN_STORAGE_KEY, createFakeJwt(3600));
     vi.spyOn(authService, "getCurrentUser").mockResolvedValueOnce(sampleUser);
+    vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: { success: true, data: [] },
+    });
 
     renderApp(["/admin"]);
 
@@ -218,6 +239,13 @@ describe("Authentication Pages, Session Handling & Route Guards", () => {
     // Admin access succeeds
     sessionStorage.setItem(TOKEN_STORAGE_KEY, createFakeJwt(3600));
     vi.spyOn(authService, "getCurrentUser").mockResolvedValueOnce(sampleAdmin);
+    vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: {
+        success: true,
+        data: [],
+        meta: { page: 1, limit: 50, total: 0, totalPages: 0 },
+      },
+    });
 
     renderApp(["/admin"]);
 
@@ -229,6 +257,9 @@ describe("Authentication Pages, Session Handling & Route Guards", () => {
   it("8. logs out the user, clears stored token, and updates navigation", async () => {
     sessionStorage.setItem(TOKEN_STORAGE_KEY, createFakeJwt(3600));
     vi.spyOn(authService, "getCurrentUser").mockResolvedValueOnce(sampleUser);
+    vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: { success: true, data: [] },
+    });
 
     const { user } = renderApp(["/bookings"]);
 

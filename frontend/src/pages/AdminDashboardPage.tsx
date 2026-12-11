@@ -42,7 +42,7 @@ export function AdminDashboardPage() {
     setLoadError(null);
 
     try {
-      const result = await fetchEvents(1, 50);
+      const result = await fetchEvents({ page: 1, limit: 50 });
       setEvents(result.events);
     } catch (err) {
       if (!silent) {
