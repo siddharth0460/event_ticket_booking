@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingSpinner } from "../components/common/LoadingSpinner";
 import { useAuth } from "../hooks/useAuth";
+import { EventsDashboardPage } from "../pages/EventsDashboardPage";
 import { HomePage } from "../pages/HomePage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 
@@ -44,15 +45,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
-      <Route
-        path="/events"
-        element={
-          <PlaceholderRoute
-            title="Upcoming Events"
-            description="Event browsing and search views will be connected here."
-          />
-        }
-      />
+      <Route path="/events" element={<EventsDashboardPage />} />
       <Route
         path="/login"
         element={

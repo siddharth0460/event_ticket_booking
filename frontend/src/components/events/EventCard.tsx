@@ -14,10 +14,19 @@ export function EventCard({ event, onSelect }: EventCardProps) {
     event.ticketPrice === 0 ? "Free" : formatCurrency(event.ticketPrice);
 
   return (
-    <article className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md">
+    <article
+      className={`group flex flex-col justify-between rounded-2xl border p-5 shadow-xs transition ${
+        isSoldOut
+          ? "border-slate-200 bg-slate-50/75"
+          : "border-slate-200 bg-white hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
+      }`}
+    >
       <div>
         <div className="flex items-center justify-between gap-2">
-          <Badge tone="indigo">{event.category}</Badge>
+          <div className="flex items-center gap-2">
+            <Badge tone="indigo">{event.category}</Badge>
+            {isSoldOut && <Badge tone="rose">Sold Out</Badge>}
+          </div>
           <span className="text-xs font-medium text-slate-400">
             {event.eventCode}
           </span>
@@ -56,7 +65,7 @@ export function EventCard({ event, onSelect }: EventCardProps) {
             }`}
           >
             {isSoldOut
-              ? "Sold out"
+              ? "Sold out (0 seats left)"
               : `${event.availableSeats} / ${event.totalSeats} seats left`}
           </p>
         </div>
@@ -68,7 +77,7 @@ export function EventCard({ event, onSelect }: EventCardProps) {
             disabled={isSoldOut}
             onClick={() => onSelect(event)}
           >
-            {isSoldOut ? "Unavailable" : "View Event"}
+            {isSoldOut ? "Sold Out" : "View Event"}
           </Button>
         )}
       </div>
