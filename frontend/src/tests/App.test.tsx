@@ -5,7 +5,12 @@ import { EmptyState } from "../components/common/EmptyState";
 import { ErrorAlert } from "../components/common/ErrorAlert";
 import { Input } from "../components/common/Input";
 import { LoadingSpinner } from "../components/common/LoadingSpinner";
+import { Modal } from "../components/common/Modal";
 import { EventCard } from "../components/events/EventCard";
+import {
+  DEFAULT_EVENT_FILTERS,
+  EventFilters,
+} from "../components/events/EventFilters";
 import { MainLayout } from "../components/layout/MainLayout";
 import { AppRoutes } from "../routes/AppRoutes";
 import { apiClient } from "../services/apiClient";
@@ -140,5 +145,49 @@ describe("Frontend Infrastructure & Reusable Components", () => {
     expect(
       screen.getByRole("navigation", { name: /mobile navigation/i })
     ).toBeInTheDocument();
+  });
+
+  it("renders Skip to main content link, Escape-dismissible Modal, Limited Seats badge, and active filter count", async () => {
+    const onClose = vi.fn();
+    const { user } = renderWithProviders(
+      <MainLayout>
+        <div>
+          <EventCard
+            event={{
+              id: "evt-low",
+              eventCode: "EVT-LOW",
+              name: "Intimate Chamber Concert",
+              venue: "City Recital Hall",
+              category: "CONCERT",
+              description: "Low seat count showcase.",
+              eventDate: "2027-07-01T18:00:00.000Z",
+              ticketPrice: 35,
+              totalSeats: 100,
+              availableSeats: 10,
+              createdAt: "2026-12-11T00:00:00.000Z",
+              updatedAt: "2026-12-11T00:00:00.000Z",
+            }}
+          />
+          <EventFilters
+            filters={{ ...DEFAULT_EVENT_FILTERS, category: "CONCERT" }}
+            rangeError={null}
+            onChange={vi.fn()}
+            onReset={vi.fn()}
+          />
+          <Modal isOpen titleId="sample-modal-title" onClose={onClose}>
+            <h2 id="sample-modal-title">Sample Dialog</h2>
+          </Modal>
+        </div>
+      </MainLayout>
+    );
+
+    expect(
+      screen.getByRole("link", { name: /skip to main content/i })
+    ).toHaveAttribute("href", "#main-content");
+    expect(screen.getByText(/limited seats/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 filter active/i)).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

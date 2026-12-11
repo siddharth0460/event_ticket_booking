@@ -34,11 +34,11 @@ export function Input({
         id={inputId}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`w-full rounded-lg border bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:ring-2 ${
+        className={`w-full rounded-lg border bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-500 transition focus:outline-none focus:ring-2 ${
           error
             ? "border-rose-500 focus:border-rose-500 focus:ring-rose-200"
             : "border-slate-300 focus:border-indigo-500 focus:ring-indigo-200"
-        } disabled:bg-slate-100 disabled:text-slate-500 ${className}`}
+        } disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 ${className}`}
         {...rest}
       />
 
@@ -47,7 +47,7 @@ export function Input({
           {error}
         </p>
       ) : hint ? (
-        <p id={hintId} className="text-xs text-slate-500">
+        <p id={hintId} className="text-xs text-slate-600">
           {hint}
         </p>
       ) : null}

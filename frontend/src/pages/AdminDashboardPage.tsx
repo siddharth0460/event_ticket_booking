@@ -150,36 +150,36 @@ export function AdminDashboardPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium uppercase text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
             Total Events
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
+          <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
             {metrics.totalEvents}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium uppercase text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
             Total Capacity
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
+          <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
             {metrics.totalCapacity}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium uppercase text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
             Available Seats
           </p>
-          <p className="mt-1 text-2xl font-bold text-emerald-600">
+          <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">
             {metrics.totalAvailable}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium uppercase text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
             Sold-Out Events
           </p>
-          <p className="mt-1 text-2xl font-bold text-rose-600">
+          <p className="mt-1 text-2xl font-bold tabular-nums text-rose-700">
             {metrics.soldOutCount}
           </p>
         </div>
@@ -188,9 +188,17 @@ export function AdminDashboardPage() {
       {notification && (
         <div
           role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900"
         >
-          {notification}
+          <span>{notification}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Dismiss notification"
+            onClick={() => setNotification(null)}
+          >
+            Dismiss
+          </Button>
         </div>
       )}
 
@@ -219,35 +227,35 @@ export function AdminDashboardPage() {
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
           <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
               <tr>
-                <th scope="col" className="px-4 py-3.5">
+                <th scope="col" className="min-w-[200px] px-4 py-3.5">
                   Event
                 </th>
-                <th scope="col" className="px-4 py-3.5">
+                <th scope="col" className="min-w-[180px] px-4 py-3.5">
                   Venue &amp; Date
                 </th>
-                <th scope="col" className="px-4 py-3.5">
+                <th scope="col" className="whitespace-nowrap px-4 py-3.5">
                   Price
                 </th>
-                <th scope="col" className="px-4 py-3.5">
+                <th scope="col" className="whitespace-nowrap px-4 py-3.5">
                   Available / Capacity
                 </th>
-                <th scope="col" className="px-4 py-3.5 text-right">
+                <th scope="col" className="whitespace-nowrap px-4 py-3.5 text-right">
                   Actions
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {events.map((event) => (
-                <tr key={event.id} className="hover:bg-slate-50/60">
+                <tr key={event.id} className="hover:bg-slate-50/75">
                   <td className="px-4 py-4">
                     <div className="font-semibold text-slate-900">
                       {event.name}
                     </div>
-                    <div className="mt-1 flex items-center gap-2">
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
                       <Badge tone="indigo">{event.category}</Badge>
-                      <span className="text-xs text-slate-400">
+                      <span className="font-mono text-xs text-slate-500">
                         {event.eventCode}
                       </span>
                     </div>
@@ -256,27 +264,27 @@ export function AdminDashboardPage() {
                     <div className="font-medium text-slate-800">
                       {event.venue}
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-slate-600">
                       {formatEventDate(event.eventDate)}
                     </div>
                   </td>
-                  <td className="px-4 py-4 font-semibold text-slate-900">
+                  <td className="whitespace-nowrap px-4 py-4 font-semibold tabular-nums text-slate-900">
                     {event.ticketPrice === 0
                       ? "Free"
                       : formatCurrency(event.ticketPrice)}
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="whitespace-nowrap px-4 py-4 tabular-nums">
                     <span
                       className={`font-semibold ${
                         event.availableSeats <= 0
-                          ? "text-rose-600"
+                          ? "text-rose-700"
                           : "text-emerald-700"
                       }`}
                     >
                       {event.availableSeats} / {event.totalSeats}
                     </span>
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="whitespace-nowrap px-4 py-4">
                     <div className="flex flex-wrap justify-end gap-2">
                       <Button
                         variant="ghost"

@@ -124,9 +124,17 @@ export function MyBookingsPage() {
       {successNotice && (
         <div
           role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900"
         >
-          {successNotice}
+          <span>{successNotice}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Dismiss notice"
+            onClick={() => setSuccessNotice(null)}
+          >
+            Dismiss
+          </Button>
         </div>
       )}
 

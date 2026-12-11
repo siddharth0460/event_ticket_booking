@@ -1,5 +1,6 @@
 import type { EventCategory } from "../../types/api.types";
 import type { EventSortBy, SortOrder } from "../../services/eventService";
+import { Badge } from "../common/Badge";
 import { Button } from "../common/Button";
 import { Input } from "../common/Input";
 
@@ -56,6 +57,15 @@ export function EventFilters({
   onReset,
 }: EventFiltersProps) {
   const sortValue = `${filters.sortBy}:${filters.sortOrder}`;
+  const activeFilterCount = [
+    filters.name.trim(),
+    filters.venue.trim(),
+    filters.category,
+    filters.startDate,
+    filters.endDate,
+    filters.minPrice.trim(),
+    filters.maxPrice.trim(),
+  ].filter(Boolean).length;
 
   function handleSortChange(combined: string) {
     const [sortBy, sortOrder] = combined.split(":") as [EventSortBy, SortOrder];
@@ -173,7 +183,13 @@ export function EventFilters({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-        <div className="min-h-[20px]">
+        <div className="flex min-h-[20px] flex-wrap items-center gap-2">
+          {activeFilterCount > 0 && (
+            <Badge tone="indigo">
+              {activeFilterCount}{" "}
+              {activeFilterCount === 1 ? "filter active" : "filters active"}
+            </Badge>
+          )}
           {rangeError && (
             <p role="alert" className="text-xs font-medium text-rose-600">
               {rangeError}

@@ -147,7 +147,7 @@ export function EventsDashboardPage() {
           </p>
         </div>
         {!isLoading && !error && (
-          <p className="text-sm font-medium text-slate-500">
+          <p className="text-sm font-medium tabular-nums text-slate-600">
             Showing {events.length} of {meta.total} upcoming events
           </p>
         )}

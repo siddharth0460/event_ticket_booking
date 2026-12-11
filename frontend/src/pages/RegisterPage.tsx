@@ -60,7 +60,7 @@ export function RegisterPage() {
 
   return (
     <div className="mx-auto max-w-md py-6">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+      <div className="rounded-2xl border border-slate-200 border-t-4 border-t-indigo-600 bg-white p-6 shadow-xs sm:p-8">
         <div className="mb-6">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Create your account
@@ -154,7 +154,7 @@ export function RegisterPage() {
           Already have an account?{" "}
           <Link
             to="/login"
-            className="font-semibold text-indigo-600 hover:text-indigo-500"
+            className="rounded font-semibold text-indigo-700 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             Sign in
           </Link>

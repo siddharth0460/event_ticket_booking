@@ -104,7 +104,7 @@ export function EventDetailPage() {
       <div>
         <Link
           to="/events"
-          className="text-sm font-medium text-indigo-600 hover:text-indigo-500"
+          className="inline-flex items-center gap-1 rounded-md text-sm font-medium text-indigo-700 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
           &larr; Back to Upcoming Events
         </Link>
@@ -114,7 +114,7 @@ export function EventDetailPage() {
         <article className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-2 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Badge tone="indigo">{event.category}</Badge>
-            <span className="text-xs font-medium text-slate-400">
+            <span className="font-mono text-xs font-medium text-slate-500">
               {event.eventCode}
             </span>
           </div>
@@ -149,7 +149,7 @@ export function EventDetailPage() {
               <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                 Available Seats
               </dt>
-              <dd className="mt-1 text-sm font-semibold text-slate-900">
+              <dd className="mt-1 text-sm font-semibold tabular-nums text-slate-900">
                 {event.availableSeats} / {event.totalSeats}
               </dd>
             </div>
