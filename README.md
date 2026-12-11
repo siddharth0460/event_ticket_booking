@@ -404,7 +404,23 @@ Deployment configurations are included for Render (`render.yaml`), Vercel (`fron
 
 ## 15. Screenshots
 
-*No application screenshots have been captured in `screenshots/` yet.* Once the application is running or deployed, screenshots of the Events Dashboard, Ticket Booking panel, My Bookings, and Admin Dashboard can be saved under `screenshots/` and linked here.
+### 1. Registration
+![Registration Page](screenshots/01-register.png)
+
+### 2. Sign In
+![Sign In Page](screenshots/02-login.png)
+
+### 3. Events Dashboard
+![Events Dashboard](screenshots/03-events-dashboard.png)
+
+### 4. Event Details & Ticket Booking
+![Event Details and Ticket Booking](screenshots/04-booking-panel.png)
+
+### 5. My Bookings & Cancellation
+![My Bookings Page](screenshots/05-my-bookings.png)
+
+### 6. Admin Event Dashboard
+![Admin Event Dashboard](screenshots/06-admin-dashboard.png)
 
 ---
 
