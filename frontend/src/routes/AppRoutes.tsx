@@ -4,6 +4,7 @@ import { EmptyState } from "../components/common/EmptyState";
 import { LoadingSpinner } from "../components/common/LoadingSpinner";
 import { useAuth } from "../hooks/useAuth";
 import { HomePage } from "../pages/HomePage";
+import { MyBookingsPage } from "../pages/MyBookingsPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 
 function ProtectedRoute({
@@ -75,10 +76,7 @@ export function AppRoutes() {
         path="/bookings"
         element={
           <ProtectedRoute>
-            <PlaceholderRoute
-              title="My Bookings"
-              description="Authenticated booking history and cancellation views will be mounted here."
-            />
+            <MyBookingsPage />
           </ProtectedRoute>
         }
       />
