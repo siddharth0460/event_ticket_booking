@@ -63,9 +63,35 @@ export const updateEventSchema = createEventSchema
 
 export const addSeatsSchema = z
   .object({
-    additionalSeats: positiveSeatsSchema,
+    seats: positiveSeatsSchema.optional(),
+    additionalSeats: positiveSeatsSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    const hasSeats = data.seats !== undefined;
+    const hasAdditionalSeats = data.additionalSeats !== undefined;
+
+    if (!hasSeats && !hasAdditionalSeats) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["seats"],
+        message: "Either seats or additionalSeats is required",
+      });
+      return;
+    }
+
+    if (hasSeats && hasAdditionalSeats && data.seats !== data.additionalSeats) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["seats"],
+        message:
+          "Conflicting seat counts provided: seats and additionalSeats must match when both are supplied",
+      });
+    }
+  })
+  .transform((data) => ({
+    additionalSeats: (data.seats ?? data.additionalSeats) as number,
+  }));
 
 export const eventIdParamSchema = z.object({
   id: z.string().uuid("Invalid event ID format"),

@@ -24,10 +24,10 @@ export function Pagination({
       aria-label="Pagination"
       className="flex flex-col items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row"
     >
-      <p className="text-sm text-slate-600">
+      <p className="text-sm tabular-nums text-slate-600">
         Page <span className="font-semibold text-slate-900">{page}</span> of{" "}
         <span className="font-semibold text-slate-900">{safeTotalPages}</span>{" "}
-        <span className="text-slate-400">({total} events)</span>
+        <span className="text-slate-600">({total} events)</span>
       </p>
 
       <div className="flex items-center gap-2">

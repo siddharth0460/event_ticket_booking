@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "../components/common/Button";
 import { ErrorAlert } from "../components/common/ErrorAlert";
 import { Input } from "../components/common/Input";
 import { useAuth } from "../hooks/useAuth";
 import { getApiErrorMessage } from "../utils/errorParser";
+import { consumeAuthNotice } from "../utils/tokenStorage";
 import {
   validateLoginForm,
   type LoginFormValues,
@@ -13,6 +14,7 @@ import {
 
 interface LocationState {
   from?: { pathname: string };
+  reason?: string;
 }
 
 function getSafeRedirectPath(
@@ -38,8 +40,27 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<
     ValidationErrors<LoginFormValues>
   >({});
+  const [infoNotice, setInfoNotice] = useState<string | null>(() => {
+    const expiredNotice = consumeAuthNotice();
+    if (expiredNotice) {
+      return expiredNotice;
+    }
+    if (state?.reason === "auth_required") {
+      return "Please sign in to continue.";
+    }
+    return null;
+  });
   const [apiError, setApiError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    const expiredNotice = consumeAuthNotice();
+    if (expiredNotice) {
+      setInfoNotice(expiredNotice);
+    } else if (state?.reason === "auth_required") {
+      setInfoNotice("Please sign in to continue.");
+    }
+  }, [state]);
 
   if (isAuthenticated) {
     return <Navigate to={isAdmin ? "/admin" : "/events"} replace />;
@@ -48,6 +69,7 @@ export function LoginPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setApiError(null);
+    setInfoNotice(null);
 
     const errors = validateLoginForm(values);
     setFieldErrors(errors);
@@ -76,15 +98,27 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto max-w-md py-6">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+      <div className="rounded-2xl border border-slate-200 border-t-4 border-t-indigo-600 bg-white p-6 shadow-xs sm:p-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
+            EventPass
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
             Sign in to your account
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Book event tickets and manage your reservations.
           </p>
         </div>
+
+        {infoNotice && !apiError && (
+          <div
+            role="status"
+            className="mb-5 rounded-xl border border-indigo-200 bg-indigo-50 p-3.5 text-sm font-medium text-indigo-900"
+          >
+            {infoNotice}
+          </div>
+        )}
 
         {apiError && (
           <div className="mb-5">
@@ -113,6 +147,7 @@ export function LoginPage() {
             name="password"
             autoComplete="current-password"
             placeholder="Enter your password"
+            showPasswordToggle
             value={values.password}
             onChange={(e) => {
               setValues((prev) => ({ ...prev, password: e.target.value }));
@@ -135,7 +170,7 @@ export function LoginPage() {
           Don&apos;t have an account?{" "}
           <Link
             to="/register"
-            className="font-semibold text-indigo-600 hover:text-indigo-500"
+            className="rounded font-semibold text-indigo-700 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             Create an account
           </Link>

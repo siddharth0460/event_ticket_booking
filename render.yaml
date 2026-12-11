@@ -1,0 +1,34 @@
+databases:
+  - name: event-booking-db
+    plan: free
+    databaseName: event_booking
+    user: event_booking_user
+
+services:
+  - type: web
+    name: event-booking-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run build:prod
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: PORT
+        value: "5001"
+      - key: BCRYPT_SALT_ROUNDS
+        value: "12"
+      - key: JWT_EXPIRES_IN
+        value: "24h"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: event-booking-db
+          property: connectionString
+      - key: CORS_ORIGIN
+        sync: false

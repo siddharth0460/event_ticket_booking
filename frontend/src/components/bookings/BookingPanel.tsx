@@ -128,7 +128,7 @@ export function BookingPanel({
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
             Ticket Price
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
+          <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
             {event.ticketPrice === 0
               ? "Free"
               : formatCurrency(event.ticketPrice)}
@@ -248,12 +248,12 @@ export function BookingPanel({
             <span>Estimated total</span>
             <span
               data-testid="estimated-total"
-              className="text-lg font-bold text-slate-900"
+              className="text-lg font-bold tabular-nums text-slate-900"
             >
               {formatCurrency(estimatedTotal)}
             </span>
           </div>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             Final seat availability and total price are confirmed by the server
             at checkout.
           </p>

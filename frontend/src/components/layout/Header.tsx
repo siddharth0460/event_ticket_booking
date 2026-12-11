@@ -6,10 +6,10 @@ import { Badge } from "../common/Badge";
 import { Button } from "../common/Button";
 
 function navLinkClass({ isActive }: { isActive: boolean }): string {
-  return `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+  return `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
     isActive
       ? "bg-indigo-50 text-indigo-700"
-      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+      : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
   }`;
 }
 
@@ -19,12 +19,12 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <Link
           to="/"
-          className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900"
+          className="flex shrink-0 items-center gap-2.5 rounded-lg text-lg font-bold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white shadow-xs">
             EP
           </span>
           <span>{appEnv.appName}</span>
@@ -34,17 +34,19 @@ export function Header() {
           <NavLink to="/" end className={navLinkClass}>
             Home
           </NavLink>
-          <NavLink to="/events" className={navLinkClass}>
-            Events
-          </NavLink>
           {isAuthenticated && (
-            <NavLink to="/bookings" className={navLinkClass}>
-              My Bookings
-            </NavLink>
+            <>
+              <NavLink to="/events" className={navLinkClass}>
+                Events
+              </NavLink>
+              <NavLink to="/bookings" className={navLinkClass}>
+                My Bookings
+              </NavLink>
+            </>
           )}
           {isAdmin && (
             <NavLink to="/admin" className={navLinkClass}>
-              Admin
+              Manage Events
             </NavLink>
           )}
         </nav>
@@ -53,8 +55,10 @@ export function Header() {
           {isAuthenticated && user ? (
             <>
               <div className="flex items-center gap-2 text-sm text-slate-700">
-                <span className="font-medium">{user.name}</span>
-                <Badge tone={isAdmin ? "indigo" : "neutral"}>{user.role}</Badge>
+                <span className="max-w-[160px] truncate font-medium">
+                  {user.name}
+                </span>
+                {isAdmin && <Badge tone="indigo">Admin</Badge>}
               </div>
               <Button variant="secondary" size="sm" onClick={logout}>
                 Sign out
@@ -81,7 +85,7 @@ export function Header() {
           aria-label="Toggle navigation menu"
           aria-expanded={mobileMenuOpen}
           onClick={() => setMobileMenuOpen((prev) => !prev)}
-          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
+          className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 md:hidden"
         >
           <svg
             aria-hidden="true"
@@ -115,21 +119,23 @@ export function Header() {
             >
               Home
             </NavLink>
-            <NavLink
-              to="/events"
-              className={navLinkClass}
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Events
-            </NavLink>
             {isAuthenticated && (
-              <NavLink
-                to="/bookings"
-                className={navLinkClass}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                My Bookings
-              </NavLink>
+              <>
+                <NavLink
+                  to="/events"
+                  className={navLinkClass}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  Events
+                </NavLink>
+                <NavLink
+                  to="/bookings"
+                  className={navLinkClass}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  My Bookings
+                </NavLink>
+              </>
             )}
             {isAdmin && (
               <NavLink
@@ -137,26 +143,32 @@ export function Header() {
                 className={navLinkClass}
                 onClick={() => setMobileMenuOpen(false)}
               >
-                Admin
+                Manage Events
               </NavLink>
             )}
           </nav>
 
-          <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
-            {isAuthenticated ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  logout();
-                  setMobileMenuOpen(false);
-                }}
-              >
-                Sign out
-              </Button>
-            ) : (
+          <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+            {isAuthenticated && user ? (
               <>
+                <div className="flex items-center justify-between gap-2 px-1 text-sm text-slate-700">
+                  <span className="truncate font-medium">{user.name}</span>
+                  {isAdmin && <Badge tone="indigo">Admin</Badge>}
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => {
+                    logout();
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  Sign out
+                </Button>
+              </>
+            ) : (
+              <div className="flex items-center gap-2">
                 <Link
                   to="/login"
                   className="flex-1"
@@ -175,7 +187,7 @@ export function Header() {
                     Register
                   </Button>
                 </Link>
-              </>
+              </div>
             )}
           </div>
         </div>

@@ -14,7 +14,7 @@ import { formatEventDate } from "../utils/formatters";
 
 export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
   const [event, setEvent] = useState<EventItem | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -22,8 +22,12 @@ export function EventDetailPage() {
 
   const loadEvent = useCallback(
     async (silent = false) => {
+      if (isAuthLoading || !isAuthenticated) {
+        return;
+      }
+
       if (!id) {
-        setError("Missing event identifier.");
+        setError("We couldn't find that event.");
         setIsLoading(false);
         return;
       }
@@ -39,7 +43,10 @@ export function EventDetailPage() {
       } catch (err) {
         if (!silent) {
           setError(
-            getApiErrorMessage(err, "Unable to load event details.")
+            getApiErrorMessage(
+              err,
+              "We couldn't load this event right now. Please try again."
+            )
           );
         }
       } finally {
@@ -48,7 +55,7 @@ export function EventDetailPage() {
         }
       }
     },
-    [id]
+    [id, isAuthLoading, isAuthenticated]
   );
 
   useEffect(() => {
@@ -67,20 +74,11 @@ export function EventDetailPage() {
           message={error}
           onRetry={() => void loadEvent(false)}
         />
-        <div className="flex flex-wrap gap-3">
-          {!isAuthenticated && (
-            <Link to="/login">
-              <Button variant="primary" size="sm">
-                Sign In to View Event
-              </Button>
-            </Link>
-          )}
-          <Link to="/events">
-            <Button variant="secondary" size="sm">
-              Back to Events
-            </Button>
-          </Link>
-        </div>
+        <Link to="/events">
+          <Button variant="secondary" size="sm">
+            Back to Events
+          </Button>
+        </Link>
       </div>
     );
   }
@@ -104,7 +102,7 @@ export function EventDetailPage() {
       <div>
         <Link
           to="/events"
-          className="text-sm font-medium text-indigo-600 hover:text-indigo-500"
+          className="inline-flex items-center gap-1 rounded-md text-sm font-medium text-indigo-700 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
           &larr; Back to Upcoming Events
         </Link>
@@ -114,7 +112,7 @@ export function EventDetailPage() {
         <article className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-2 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Badge tone="indigo">{event.category}</Badge>
-            <span className="text-xs font-medium text-slate-400">
+            <span className="font-mono text-xs font-medium text-slate-500">
               {event.eventCode}
             </span>
           </div>
@@ -149,7 +147,7 @@ export function EventDetailPage() {
               <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                 Available Seats
               </dt>
-              <dd className="mt-1 text-sm font-semibold text-slate-900">
+              <dd className="mt-1 text-sm font-semibold tabular-nums text-slate-900">
                 {event.availableSeats} / {event.totalSeats}
               </dd>
             </div>

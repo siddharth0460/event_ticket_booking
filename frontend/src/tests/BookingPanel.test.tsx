@@ -5,8 +5,29 @@ import { BookingPanel } from "../components/bookings/BookingPanel";
 import { MainLayout } from "../components/layout/MainLayout";
 import { AppRoutes } from "../routes/AppRoutes";
 import { apiClient } from "../services/apiClient";
-import type { BookingItem, EventItem } from "../types/api.types";
+import * as authService from "../services/authService";
+import type { BookingItem, EventItem, User } from "../types/api.types";
+import { TOKEN_STORAGE_KEY } from "../utils/tokenStorage";
 import { renderWithProviders, renderWithUser } from "./utils/testUtils";
+
+function createFakeJwt(expOffsetSeconds = 3600): string {
+  const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payload = btoa(
+    JSON.stringify({
+      sub: "usr-1",
+      exp: Math.floor(Date.now() / 1000) + expOffsetSeconds,
+    })
+  );
+  return `${header}.${payload}.signature`;
+}
+
+const sampleUser: User = {
+  id: "usr-1",
+  name: "Alice Johnson",
+  email: "alice@example.com",
+  role: "USER",
+  createdAt: "2026-12-11T00:00:00.000Z",
+};
 
 function createFutureEvent(overrides: Partial<EventItem> = {}): EventItem {
   return {
@@ -137,6 +158,9 @@ describe("Ticket Booking Interface (BookingPanel & EventDetailPage)", () => {
       data: { success: true, data: bookingResponse },
     });
 
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, createFakeJwt(3600));
+    vi.spyOn(authService, "getCurrentUser").mockResolvedValueOnce(sampleUser);
+
     const { user } = renderWithProviders(
       <MainLayout>
         <AppRoutes />
@@ -199,6 +223,9 @@ describe("Ticket Booking Interface (BookingPanel & EventDetailPage)", () => {
       });
 
     vi.spyOn(apiClient, "post").mockRejectedValueOnce(conflictError);
+
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, createFakeJwt(3600));
+    vi.spyOn(authService, "getCurrentUser").mockResolvedValueOnce(sampleUser);
 
     const { user } = renderWithProviders(
       <MainLayout>

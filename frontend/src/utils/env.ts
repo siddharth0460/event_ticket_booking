@@ -1,4 +1,6 @@
+const rawApiBaseUrl = (import.meta.env.VITE_API_BASE_URL || "/api").trim();
+
 export const appEnv = {
-  apiBaseUrl: import.meta.env.VITE_API_BASE_URL || "/api",
-  appName: import.meta.env.VITE_APP_NAME || "EventPass",
+  apiBaseUrl: rawApiBaseUrl.replace(/\/+$/, "") || "/api",
+  appName: (import.meta.env.VITE_APP_NAME || "EventPass").trim(),
 } as const;
