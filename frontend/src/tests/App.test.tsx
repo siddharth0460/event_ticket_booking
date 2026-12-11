@@ -1,0 +1,120 @@
+import { screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Button } from "../components/common/Button";
+import { EmptyState } from "../components/common/EmptyState";
+import { ErrorAlert } from "../components/common/ErrorAlert";
+import { Input } from "../components/common/Input";
+import { LoadingSpinner } from "../components/common/LoadingSpinner";
+import { EventCard } from "../components/events/EventCard";
+import { MainLayout } from "../components/layout/MainLayout";
+import { AppRoutes } from "../routes/AppRoutes";
+import { apiClient } from "../services/apiClient";
+import type { EventItem } from "../types/api.types";
+import { renderWithProviders, renderWithUser } from "./utils/testUtils";
+
+describe("Frontend Infrastructure & Reusable Components", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("renders MainLayout with Header, Footer, and connected API health status", async () => {
+    vi.spyOn(apiClient, "get").mockResolvedValueOnce({
+      data: { status: "ok", message: "Event Booking API is running" },
+    });
+
+    renderWithProviders(
+      <MainLayout>
+        <AppRoutes />
+      </MainLayout>
+    );
+
+    expect(
+      screen.getByRole("navigation", { name: /primary navigation/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: /discover upcoming live events/i,
+      })
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(/event booking api is running/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/event ticket booking system\./i)).toBeInTheDocument();
+  });
+
+  it("renders ErrorAlert with retry handler when API health fails", async () => {
+    const getSpy = vi
+      .spyOn(apiClient, "get")
+      .mockRejectedValueOnce(new Error("Network offline"))
+      .mockResolvedValueOnce({
+        data: { status: "ok", message: "Recovered" },
+      });
+
+    const { user } = renderWithProviders(
+      <MainLayout>
+        <AppRoutes />
+      </MainLayout>
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /network offline/i
+    );
+
+    await user.click(screen.getByRole("button", { name: /try again/i }));
+    expect(getSpy).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText(/recovered/i)).toBeInTheDocument();
+  });
+
+  it("redirects unauthenticated users from protected /bookings route to /login", () => {
+    renderWithProviders(
+      <MainLayout>
+        <AppRoutes />
+      </MainLayout>,
+      { initialEntries: ["/bookings"] }
+    );
+
+    expect(
+      screen.getByRole("heading", { name: /sign in/i })
+    ).toBeInTheDocument();
+  });
+
+  it("renders accessible Input, Button, LoadingSpinner, EmptyState, ErrorAlert, and EventCard", async () => {
+    const onSelect = vi.fn();
+    const sampleEvent: EventItem = {
+      id: "evt-1",
+      eventCode: "EVT-101",
+      name: "React Summit",
+      venue: "Tech Hall",
+      category: "CONFERENCE",
+      description: "Frontend architecture conference.",
+      eventDate: "2027-06-15T10:00:00.000Z",
+      ticketPrice: 49.99,
+      totalSeats: 100,
+      availableSeats: 25,
+      createdAt: "2026-12-11T00:00:00.000Z",
+      updatedAt: "2026-12-11T00:00:00.000Z",
+    };
+
+    const { user } = renderWithUser(
+      <div>
+        <Input label="Email" error="Email is required" />
+        <Button isLoading>Saving</Button>
+        <LoadingSpinner label="Fetching events" />
+        <ErrorAlert message="Failed to load" />
+        <EmptyState title="No events" description="Check back soon." />
+        <EventCard event={sampleEvent} onSelect={onSelect} />
+      </div>
+    );
+
+    expect(screen.getByLabelText(/email/i)).toHaveAttribute(
+      "aria-invalid",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: /saving/i })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent(/fetching events/i);
+    expect(screen.getByText(/no events/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /view event/i }));
+    expect(onSelect).toHaveBeenCalledWith(sampleEvent);
+  });
+});
