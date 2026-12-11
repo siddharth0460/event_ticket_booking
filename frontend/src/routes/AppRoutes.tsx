@@ -3,8 +3,11 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingSpinner } from "../components/common/LoadingSpinner";
 import { useAuth } from "../hooks/useAuth";
+import { AdminDashboardPage } from "../pages/AdminDashboardPage";
 import { HomePage } from "../pages/HomePage";
 import { NotFoundPage } from "../pages/NotFoundPage";
+import { UnauthorizedPage } from "../pages/UnauthorizedPage";
+import { RoleBasedRoute } from "./RoleBasedRoute";
 
 function ProtectedRoute({
   children,
@@ -71,6 +74,7 @@ export function AppRoutes() {
           />
         }
       />
+      <Route path="/unauthorized" element={<UnauthorizedPage />} />
       <Route
         path="/bookings"
         element={
@@ -85,12 +89,9 @@ export function AppRoutes() {
       <Route
         path="/admin"
         element={
-          <ProtectedRoute requireAdmin>
-            <PlaceholderRoute
-              title="Admin Event Dashboard"
-              description="Admin event management tools will be mounted here."
-            />
-          </ProtectedRoute>
+          <RoleBasedRoute allowedRoles={["ADMIN"]}>
+            <AdminDashboardPage />
+          </RoleBasedRoute>
         }
       />
       <Route path="*" element={<NotFoundPage />} />
