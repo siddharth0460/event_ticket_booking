@@ -6,6 +6,7 @@ import { Button } from "../components/common/Button";
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorAlert } from "../components/common/ErrorAlert";
 import { LoadingSpinner } from "../components/common/LoadingSpinner";
+import { useAuth } from "../hooks/useAuth";
 import { fetchEventById } from "../services/eventService";
 import type { EventItem } from "../types/api.types";
 import { getApiErrorMessage } from "../utils/errorParser";
@@ -13,6 +14,7 @@ import { formatEventDate } from "../utils/formatters";
 
 export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { isAuthenticated } = useAuth();
 
   const [event, setEvent] = useState<EventItem | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -65,11 +67,20 @@ export function EventDetailPage() {
           message={error}
           onRetry={() => void loadEvent(false)}
         />
-        <Link to="/events">
-          <Button variant="secondary" size="sm">
-            Back to Events
-          </Button>
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          {!isAuthenticated && (
+            <Link to="/login">
+              <Button variant="primary" size="sm">
+                Sign In to View Event
+              </Button>
+            </Link>
+          )}
+          <Link to="/events">
+            <Button variant="secondary" size="sm">
+              Back to Events
+            </Button>
+          </Link>
+        </div>
       </div>
     );
   }

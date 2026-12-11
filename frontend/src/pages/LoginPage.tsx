@@ -15,6 +15,16 @@ interface LocationState {
   from?: { pathname: string };
 }
 
+function getSafeRedirectPath(
+  candidate: string | undefined,
+  fallback: string
+): string {
+  if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//")) {
+    return fallback;
+  }
+  return candidate;
+}
+
 export function LoginPage() {
   const { isAuthenticated, isAdmin, login } = useAuth();
   const navigate = useNavigate();
@@ -50,7 +60,10 @@ export function LoginPage() {
       const authenticatedUser = await login(values);
       const fallbackPath =
         authenticatedUser.role === "ADMIN" ? "/admin" : "/events";
-      const targetPath = state?.from?.pathname || fallbackPath;
+      const targetPath = getSafeRedirectPath(
+        state?.from?.pathname,
+        fallbackPath
+      );
       navigate(targetPath, { replace: true });
     } catch (err) {
       setApiError(

@@ -1,11 +1,11 @@
 import type { ReactElement } from "react";
 import { render, type RenderOptions } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, type MemoryRouterProps } from "react-router-dom";
 import { AuthProvider } from "../../context/AuthContext";
 
 interface ProviderRenderOptions extends Omit<RenderOptions, "wrapper"> {
-  initialEntries?: string[];
+  initialEntries?: MemoryRouterProps["initialEntries"];
 }
 
 export function renderWithUser(

@@ -247,6 +247,8 @@ export async function deleteEvent(eventId: string): Promise<void> {
   });
 }
 
+const MAX_EVENT_SEATS = 100_000;
+
 export async function addEventSeats(
   eventId: string,
   additionalSeats: number
@@ -256,6 +258,12 @@ export async function addEventSeats(
 
     if (locked.event_date.getTime() <= Date.now()) {
       throw new BadRequestError("Cannot add seats to a past or started event");
+    }
+
+    if (locked.total_seats + additionalSeats > MAX_EVENT_SEATS) {
+      throw new BadRequestError(
+        `Total seats cannot exceed maximum allowed capacity (${MAX_EVENT_SEATS})`
+      );
     }
 
     return tx.event.update({

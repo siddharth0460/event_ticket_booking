@@ -312,4 +312,56 @@ describe("Authentication Pages, Session Handling & Route Guards", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Alice Johnson")).not.toBeInTheDocument();
   });
+
+  it("9. sanitizes unsafe redirect state on LoginPage and falls back to /events", async () => {
+    const validToken = createFakeJwt(3600);
+    vi.spyOn(authService, "loginUser").mockResolvedValueOnce({
+      user: sampleUser,
+      token: validToken,
+    });
+    vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: {
+        success: true,
+        data: [],
+        meta: { page: 1, limit: 9, total: 0, totalPages: 0 },
+      },
+    });
+
+    const { user } = renderWithProviders(
+      <MainLayout>
+        <AppRoutes />
+      </MainLayout>,
+      {
+        initialEntries: [
+          {
+            pathname: "/login",
+            state: { from: { pathname: "//evil.example.com" } },
+          },
+        ],
+      }
+    );
+
+    await user.type(screen.getByLabelText(/email address/i), "alice@example.com");
+    await user.type(screen.getByLabelText(/password/i), "StrongPass123");
+    await user.click(screen.getByRole("button", { name: /^sign in$/i }));
+
+    expect(
+      await screen.findByRole("heading", { name: /upcoming events/i })
+    ).toBeInTheDocument();
+  });
+
+  it("10. offers Sign In CTA on EventDetailPage when unauthenticated user cannot load event", async () => {
+    vi.spyOn(apiClient, "get").mockRejectedValueOnce(
+      new Error("Missing or invalid Authorization header")
+    );
+
+    renderApp(["/events/evt-1"]);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /missing or invalid authorization header/i
+    );
+    expect(
+      screen.getByRole("button", { name: /sign in to view event/i })
+    ).toBeInTheDocument();
+  });
 });

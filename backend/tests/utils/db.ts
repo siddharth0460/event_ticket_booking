@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { prisma as appPrisma } from "../../src/config/prisma";
+import { resetRateLimitStores } from "../../src/middleware/rateLimit.middleware";
 
 export function assertTestDatabase(): void {
   if (process.env.NODE_ENV !== "test") {
@@ -18,6 +19,7 @@ export function getTestPrisma(): PrismaClient {
 }
 
 export async function resetDatabase(): Promise<void> {
+  resetRateLimitStores();
   const prisma = getTestPrisma();
   await prisma.$executeRawUnsafe(
     'TRUNCATE TABLE "bookings", "events", "users" RESTART IDENTITY CASCADE;'

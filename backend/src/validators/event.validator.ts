@@ -25,6 +25,7 @@ const ticketPriceSchema = z
   .number()
   .finite("Ticket price must be a finite number")
   .min(0, "Ticket price cannot be negative")
+  .max(999_999.99, "Ticket price exceeds maximum supported price")
   .refine((value) => Math.abs(Math.round(value * 100) - value * 100) < 1e-6, {
     message: "Ticket price can have at most 2 decimal places",
   });

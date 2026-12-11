@@ -10,6 +10,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  UnauthorizedError,
 } from "../utils/AppError";
 
 export interface BookingDto {
@@ -75,12 +76,23 @@ function calculateTotalPrice(
   return new Prisma.Decimal(new Prisma.Decimal(unitPrice).mul(tickets).toFixed(2));
 }
 
+const MAX_BOOKING_TOTAL = new Prisma.Decimal("99999999.99");
+
 export async function bookEventTickets(
   userId: string,
   eventId: string,
   tickets: number
 ): Promise<BookingDto> {
   const createdBooking = await prisma.$transaction(async (tx) => {
+    const userExists = await tx.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+
+    if (!userExists) {
+      throw new UnauthorizedError("Authenticated user account no longer exists");
+    }
+
     const lockedEvents = await tx.$queryRaw<LockedBookingEventRow[]>`
       SELECT
         id,
@@ -111,6 +123,9 @@ export async function bookEventTickets(
     }
 
     const totalPrice = calculateTotalPrice(eventRow.ticket_price, tickets);
+    if (totalPrice.greaterThan(MAX_BOOKING_TOTAL)) {
+      throw new BadRequestError("Booking total exceeds maximum supported amount");
+    }
 
     await tx.event.update({
       where: { id: eventId },

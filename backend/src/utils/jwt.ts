@@ -16,12 +16,15 @@ export function signAuthToken(userId: string, role: Role): string {
   };
 
   return jwt.sign(payload, env.JWT_SECRET, {
+    algorithm: "HS256",
     expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"],
   });
 }
 
 export function verifyAuthToken(token: string): AuthTokenPayload {
-  const decoded = jwt.verify(token, env.JWT_SECRET);
+  const decoded = jwt.verify(token, env.JWT_SECRET, {
+    algorithms: ["HS256"],
+  });
 
   if (
     typeof decoded !== "object" ||

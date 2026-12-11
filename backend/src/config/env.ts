@@ -11,7 +11,22 @@ dotenv.config({
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(5001),
-  CORS_ORIGIN: z.string().trim().min(1).default("http://localhost:5173"),
+  CORS_ORIGIN: z
+    .string()
+    .trim()
+    .min(1)
+    .default("http://localhost:5173")
+    .refine(
+      (value) =>
+        value
+          .split(",")
+          .map((origin) => origin.trim())
+          .filter(Boolean)
+          .every((origin) => origin !== "*"),
+      {
+        message: "CORS_ORIGIN cannot contain wildcard '*' when credentials are enabled",
+      }
+    ),
   DATABASE_URL: z.string().trim().min(1, "DATABASE_URL is required"),
   JWT_SECRET: z
     .string()

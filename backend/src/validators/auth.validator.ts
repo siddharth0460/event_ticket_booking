@@ -12,7 +12,10 @@ export const registerSchema = z
     password: z
       .string()
       .min(8)
-      .max(100)
+      .max(72, "Password cannot exceed 72 characters")
+      .refine((value) => Buffer.byteLength(value, "utf8") <= 72, {
+        message: "Password cannot exceed 72 UTF-8 bytes",
+      })
       .regex(/[A-Za-z]/)
       .regex(/\d/),
   })
@@ -25,7 +28,10 @@ export const loginSchema = z
       .trim()
       .email()
       .transform((value) => value.toLowerCase()),
-    password: z.string().min(1),
+    password: z
+      .string()
+      .min(1)
+      .max(128, "Password exceeds maximum length"),
   })
   .strict();
 
