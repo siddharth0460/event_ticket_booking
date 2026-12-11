@@ -397,8 +397,8 @@ Both `npm run typecheck` (`tsc --noEmit`) and production builds (`backend`: `npm
 
 Deployment configurations are included for Render (`render.yaml`), Vercel (`frontend/vercel.json`), and hosted PostgreSQL; full instructions live in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-- **Live Frontend URL:** *Not yet deployed*
-- **Live Backend API URL:** *Not yet deployed*
+- **Live Frontend URL:** [https://event-ticket-booking-ochre.vercel.app](https://event-ticket-booking-ochre.vercel.app)
+- **Live Backend API URL:** [https://event-booking-api-tt6r.onrender.com](https://event-booking-api-tt6r.onrender.com) (Health check: [https://event-booking-api-tt6r.onrender.com/api/health/ready](https://event-booking-api-tt6r.onrender.com/api/health/ready))
 
 ---
 
