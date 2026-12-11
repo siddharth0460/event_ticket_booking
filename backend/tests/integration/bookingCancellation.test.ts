@@ -73,20 +73,92 @@ describe("Booking History & Cancellation API Integration", () => {
       expect(ownerRes.status).toBe(200);
       expect(ownerRes.body.success).toBe(true);
       expect(ownerRes.body.data).toHaveLength(1);
+      expect(ownerRes.body.meta).toEqual({
+        page: 1,
+        limit: 20,
+        total: 1,
+        totalPages: 1,
+      });
       expect(ownerRes.body.data[0]).toMatchObject({
         userId: ownerId,
         tickets: 2,
         totalPrice: 80,
+        totalPriceDecimal: "80.00",
+        totalPriceCents: 8000,
         status: BookingStatus.CONFIRMED,
         event: {
           id: event1.id,
           name: "Jazz Evening",
           venue: "Blue Note Hall",
+          ticketPriceDecimal: "40.00",
+          ticketPriceCents: 4000,
         },
       });
       expect(ownerRes.body.data[0].id).toEqual(expect.any(String));
       expect(ownerRes.body.data[0].bookedAt).toEqual(expect.any(String));
       expect(ownerRes.body.data[0].event.eventDate).toEqual(expect.any(String));
+    });
+
+    it("supports page, limit, and status pagination on GET /api/bookings/me", async () => {
+      const event = await createSampleEvent({
+        eventCode: "EVT-PAG-1",
+        ticketPrice: "19.99",
+        totalSeats: 50,
+      });
+
+      const bookingIds: string[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        const res = await request(app)
+          .post(`/api/events/${event.id}/book`)
+          .set("Authorization", `Bearer ${ownerToken}`)
+          .send({ tickets: 1 })
+          .expect(201);
+        bookingIds.push(res.body.data.id as string);
+      }
+
+      await request(app)
+        .post(`/api/bookings/${bookingIds[0]}/cancel`)
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .expect(200);
+
+      const page1 = await request(app)
+        .get("/api/bookings/me?page=1&limit=2")
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .expect(200);
+
+      expect(page1.body.data).toHaveLength(2);
+      expect(page1.body.meta).toEqual({
+        page: 1,
+        limit: 2,
+        total: 3,
+        totalPages: 2,
+      });
+
+      const page2 = await request(app)
+        .get("/api/bookings/me?page=2&limit=2")
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .expect(200);
+
+      expect(page2.body.data).toHaveLength(1);
+      expect(page2.body.meta).toEqual({
+        page: 2,
+        limit: 2,
+        total: 3,
+        totalPages: 2,
+      });
+
+      const confirmedOnly = await request(app)
+        .get("/api/bookings/me?status=CONFIRMED")
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .expect(200);
+
+      expect(confirmedOnly.body.data).toHaveLength(2);
+      expect(confirmedOnly.body.meta.total).toBe(2);
+
+      await request(app)
+        .get("/api/bookings/me?page=0&limit=100")
+        .set("Authorization", `Bearer ${ownerToken}`)
+        .expect(400);
     });
   });
 

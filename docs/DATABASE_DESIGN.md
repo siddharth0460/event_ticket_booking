@@ -42,6 +42,7 @@ erDiagram
         int tickets "INT >= 1"
         decimal total_price "DECIMAL(10,2) >= 0 (purchase snapshot)"
         enum status "BookingStatus: CONFIRMED | CANCELLED"
+        varchar idempotency_key "NULLABLE (128), UNIQUE with user_id"
         timestamptz booked_at "NOT NULL DEFAULT NOW()"
         timestamptz updated_at "NOT NULL"
     }
@@ -95,6 +96,7 @@ Using native PostgreSQL enums guarantees domain values at both the Prisma TypeSc
 ### 4.2 Unique & Nullability Constraints
 - `users.email`: `NOT NULL` + `UNIQUE` (`@unique`). Application layer also normalizes emails via `.trim().toLowerCase()`.
 - `events.event_code`: `NOT NULL` + `UNIQUE` (`@unique`)—e.g., `"EVT-2026-001"`—normalized to uppercase/trimmed at the service layer.
+- `bookings(user_id, idempotency_key)`: Composite `UNIQUE` index (`bookings_user_id_idempotency_key_key`, added in `20261211193723_add_booking_idempotency_key`). `idempotency_key` is nullable (`NULL`s are distinct in PostgreSQL), preventing duplicate retries per user when `Idempotency-Key` is provided.
 - All required business columns (`name`, `password_hash`, `venue`, `event_date`, `ticket_price`, `total_seats`, `available_seats`, `user_id`, `event_id`, `tickets`, `total_price`, `status`, `booked_at`) are `NOT NULL`.
 
 ### 4.3 Monetary Precision (`DECIMAL(10, 2)`)
@@ -136,7 +138,8 @@ ALTER TABLE bookings
 | `events` | B-Tree | `(ticket_price)` | Price-range queries (`minPrice` / `maxPrice`) and sorting by price. |
 | `events` | B-Tree | `(venue)` | Venue filtering / prefix search. |
 | `events` | B-Tree | `(name)` | Event name lookup / prefix search. |
-| `bookings` | Composite B-Tree | `(user_id, booked_at DESC)` | `GET /api/bookings` paginated user booking history ordered newest first. |
+| `bookings` | Unique Index (composite) | `(user_id, idempotency_key)` | Fast idempotent retry lookup & duplicate-booking prevention per user (`Idempotency-Key`). |
+| `bookings` | Composite B-Tree | `(user_id, booked_at DESC)` | `GET /api/bookings/me` paginated user booking history ordered newest first. |
 | `bookings` | Composite B-Tree | `(event_id, status)` | Checking confirmed bookings before event deletion & event-level booking counts. |
 
 > **Search Scaling Note:** For `ILIKE '%term%'` substring searches on `events.name` and `events.venue`, standard B-Tree indexes optimize equality and prefix matching (`'term%'`), while small-to-medium catalogs scan quickly after `event_date > NOW()` pruning. If the catalog grows to tens of thousands of events, enabling `pg_trgm` GIN indexes (`CREATE EXTENSION IF NOT EXISTS pg_trgm`) is a non-breaking migration.
@@ -216,17 +219,19 @@ model Event {
 }
 
 model Booking {
-  id         String        @id @default(uuid()) @db.Uuid
-  userId     String        @map("user_id") @db.Uuid
-  user       User          @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  eventId    String        @map("event_id") @db.Uuid
-  event      Event         @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  tickets    Int
-  totalPrice Decimal       @map("total_price") @db.Decimal(10, 2)
-  status     BookingStatus @default(CONFIRMED)
-  bookedAt   DateTime      @default(now()) @map("booked_at") @db.Timestamptz
-  updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  user           User          @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  eventId        String        @map("event_id") @db.Uuid
+  event          Event         @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tickets        Int
+  totalPrice     Decimal       @map("total_price") @db.Decimal(10, 2)
+  status         BookingStatus @default(CONFIRMED)
+  idempotencyKey String?       @map("idempotency_key") @db.VarChar(128)
+  bookedAt       DateTime      @default(now()) @map("booked_at") @db.Timestamptz
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
+  @@unique([userId, idempotencyKey])
   @@index([userId, bookedAt(sort: Desc)])
   @@index([eventId, status])
   @@map("bookings")
@@ -277,22 +282,21 @@ Prisma Migrate provides versioned, deterministic SQL migrations tracked in `_pri
 All capacity-changing operations run inside ACID PostgreSQL transactions via `prisma.$transaction(async (tx) => { ... })` using `READ COMMITTED` isolation + explicit pessimistic row locking (`SELECT ... FOR UPDATE`):
 
 ### 9.1 Atomic Ticket Booking
-1. `BEGIN` transaction.
-2. Lock the target event row:
+1. Optional pre-check for `(user_id, idempotency_key)` replays existing confirmed/cancelled bookings (`200` + `Idempotency-Replayed: true`) or rejects mismatched payloads (`409`).
+2. `BEGIN` transaction with transaction-local `SELECT set_config('lock_timeout', '3000ms', true)` (maps PostgreSQL `55P03` to `503 LOCK_TIMEOUT`).
+3. Execute a single-statement conditional atomic update on `events`:
    ```sql
-   SELECT id, ticket_price, event_date, available_seats
-   FROM events
-   WHERE id = $1::uuid
-   FOR UPDATE;
+   UPDATE events
+   SET available_seats = available_seats - $1::integer, updated_at = NOW()
+   WHERE id = $2::uuid
+     AND event_date > NOW()
+     AND available_seats >= $1::integer
+     AND (ticket_price * $1::integer) <= $3::numeric(10, 2)
+   RETURNING id, ticket_price;
    ```
-   Any simultaneous request for the **same event** blocks here until this transaction commits or rolls back.
-3. Validate inside the locked critical section:
-   - Event exists (`404` if not).
-   - `event_date > NOW()` (`400`/`409` if past or started).
-   - `available_seats >= tickets` (`409 Conflict` if insufficient seats).
-4. Compute exact snapshot `totalPrice` in integer minor units (cents) from `event.ticket_price * tickets`.
-5. Update `events.available_seats = available_seats - tickets` and insert `bookings` (`status = 'CONFIRMED'`).
-6. `COMMIT`. Waiting transactions immediately read the **new committed `available_seats`**—guaranteeing zero overselling.
+   Simultaneous updates on the **same event** serialize cleanly on the row update without holding an earlier `FOR UPDATE` read lock across round-trips. If `0` rows match, a non-locking lookup returns `404` / `400` / `409`.
+4. Compute exact snapshot `totalPrice` from `event.ticket_price * tickets` (`Prisma.Decimal`), serialize `totalPrice`, `totalPriceDecimal`, and `totalPriceCents`, and insert `bookings` (`status = 'CONFIRMED'`).
+5. `COMMIT`. If a concurrent duplicate `Idempotency-Key` collides on `bookings_user_id_idempotency_key_key` (`P2002`), PostgreSQL rolls back the seat decrement and the service recovers and replays the winning booking.
 
 ### 9.2 Atomic Booking Cancellation
 1. `BEGIN` transaction.

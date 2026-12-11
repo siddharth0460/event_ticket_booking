@@ -36,6 +36,7 @@ app.use(
       callback(null, false);
     },
     credentials: true,
+    exposedHeaders: ["Idempotency-Replayed"],
   })
 );
 app.use(express.json({ limit: "10kb" }));

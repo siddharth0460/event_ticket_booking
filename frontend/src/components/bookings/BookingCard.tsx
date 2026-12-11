@@ -63,7 +63,7 @@ export function BookingCard({ booking, onRequestCancel }: BookingCardProps) {
             Total Price
           </dt>
           <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">
-            {formatCurrency(booking.totalPrice)}
+            {formatCurrency(booking.totalPrice, booking.totalPriceCents)}
           </dd>
         </div>
 

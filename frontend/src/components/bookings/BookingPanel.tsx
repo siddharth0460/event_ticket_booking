@@ -1,5 +1,5 @@
 import axios from "axios";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { bookTickets } from "../../services/bookingService";
 import type { BookingItem, EventItem } from "../../types/api.types";
 import { getApiErrorMessage } from "../../utils/errorParser";
@@ -45,6 +45,16 @@ function getQuantityError(raw: string, availableSeats: number): string | null {
   return null;
 }
 
+function createIdempotencyKey(): string {
+  if (
+    typeof globalThis.crypto !== "undefined" &&
+    typeof globalThis.crypto.randomUUID === "function"
+  ) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `bkg-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export function BookingPanel({
   event,
   onBookingSuccess,
@@ -56,6 +66,11 @@ export function BookingPanel({
   const [confirmedBooking, setConfirmedBooking] = useState<BookingItem | null>(
     null
   );
+  const pendingAttemptRef = useRef<{
+    eventId: string;
+    tickets: number;
+    key: string;
+  } | null>(null);
 
   const hasStarted = new Date(event.eventDate).getTime() <= Date.now();
   const isSoldOut = event.availableSeats <= 0;
@@ -75,6 +90,7 @@ export function BookingPanel({
     (Math.round(event.ticketPrice * 100) * validQtyForEstimate) / 100;
 
   function adjustQuantity(delta: number) {
+    pendingAttemptRef.current = null;
     setBookingError(null);
     setConfirmedBooking(null);
     const current = parsedQty && Number.isInteger(parsedQty) ? parsedQty : 1;
@@ -87,21 +103,46 @@ export function BookingPanel({
 
   async function handleConfirmBooking(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (isBookingDisabled || quantityError || parsedQty === null) {
+    if (isSubmitting || isBookingDisabled || quantityError || parsedQty === null) {
       return;
     }
+
+    const reusableAttempt =
+      pendingAttemptRef.current &&
+      pendingAttemptRef.current.eventId === event.id &&
+      pendingAttemptRef.current.tickets === parsedQty
+        ? pendingAttemptRef.current
+        : null;
+
+    const idempotencyKey = reusableAttempt?.key ?? createIdempotencyKey();
+    pendingAttemptRef.current = {
+      eventId: event.id,
+      tickets: parsedQty,
+      key: idempotencyKey,
+    };
 
     setBookingError(null);
     setConfirmedBooking(null);
     setIsSubmitting(true);
 
     try {
-      const booking = await bookTickets(event.id, parsedQty);
+      const booking = await bookTickets(event.id, parsedQty, idempotencyKey);
+      pendingAttemptRef.current = null;
       setConfirmedBooking(booking);
       if (onBookingSuccess) {
         await onBookingSuccess(booking);
       }
     } catch (err) {
+      if (
+        axios.isAxiosError(err) &&
+        err.response &&
+        err.response.status >= 400 &&
+        err.response.status < 500
+      ) {
+        // Definitive 4xx rejection means the request was not committed; use a fresh key next time.
+        pendingAttemptRef.current = null;
+      }
+
       setBookingError(
         getApiErrorMessage(err, "Unable to complete your booking.")
       );
@@ -185,7 +226,10 @@ export function BookingPanel({
             <span className="font-semibold">{confirmedBooking.tickets}</span>{" "}
             {confirmedBooking.tickets === 1 ? "ticket" : "tickets"} for{" "}
             <span className="font-semibold">
-              {formatCurrency(confirmedBooking.totalPrice)}
+              {formatCurrency(
+                confirmedBooking.totalPrice,
+                confirmedBooking.totalPriceCents
+              )}
             </span>
             .
           </p>
@@ -219,6 +263,7 @@ export function BookingPanel({
               disabled={isBookingDisabled || isSubmitting}
               value={quantityInput}
               onChange={(e) => {
+                pendingAttemptRef.current = null;
                 setQuantityInput(e.target.value);
                 setBookingError(null);
                 setConfirmedBooking(null);

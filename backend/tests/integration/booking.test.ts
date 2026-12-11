@@ -3,6 +3,8 @@ import { BookingStatus, Role } from "@prisma/client";
 import request from "supertest";
 import app from "../../src/app";
 import { prisma } from "../../src/config/prisma";
+import { bookEventTickets } from "../../src/services/booking.service";
+import { ServiceUnavailableError } from "../../src/utils/AppError";
 import {
   disconnectTestDatabase,
   getTestPrisma,
@@ -76,6 +78,8 @@ describe("Ticket Booking Engine — POST /api/events/:id/book", () => {
     expect(response.body.data).toMatchObject({
       tickets: 3,
       totalPrice: 149.97,
+      totalPriceDecimal: "149.97",
+      totalPriceCents: 14997,
       status: BookingStatus.CONFIRMED,
     });
 
@@ -329,5 +333,197 @@ describe("Ticket Booking Engine — POST /api/events/:id/book", () => {
       expect(booking.status).toBe(BookingStatus.CONFIRMED);
       expect(Number(booking.totalPrice)).toBe(70);
     }
+  });
+
+  it("18. IDEMPOTENCY: replays identical booking on retry with same Idempotency-Key without double-booking", async () => {
+    const event = await createSampleEvent({
+      eventCode: "EVT-IDEMP-1",
+      ticketPrice: "25.00",
+      totalSeats: 10,
+      availableSeats: 10,
+    });
+    const idempotencyKey = "retry-key-123";
+
+    const firstRes = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set("Authorization", `Bearer ${userToken}`)
+      .set("Idempotency-Key", idempotencyKey)
+      .send({ tickets: 3 })
+      .expect(201);
+
+    expect(firstRes.headers["idempotency-replayed"]).toBeUndefined();
+
+    const replayRes = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set("Authorization", `Bearer ${userToken}`)
+      .set("Idempotency-Key", idempotencyKey)
+      .send({ tickets: 3 })
+      .expect(200);
+
+    expect(replayRes.headers["idempotency-replayed"]).toBe("true");
+    expect(replayRes.body.data).toEqual(firstRes.body.data);
+
+    const dbEvent = await getTestPrisma().event.findUnique({
+      where: { id: event.id },
+    });
+    expect(dbEvent?.availableSeats).toBe(7);
+
+    const bookingCount = await getTestPrisma().booking.count({
+      where: { userId, eventId: event.id },
+    });
+    expect(bookingCount).toBe(1);
+  });
+
+  it("19. IDEMPOTENCY: rejects mismatched payload for an already-used Idempotency-Key and validates header format", async () => {
+    const eventA = await createSampleEvent({
+      eventCode: "EVT-IDEMP-A",
+      totalSeats: 10,
+      availableSeats: 10,
+    });
+    const eventB = await createSampleEvent({
+      eventCode: "EVT-IDEMP-B",
+      totalSeats: 10,
+      availableSeats: 10,
+    });
+    const idempotencyKey = "shared-key-mismatch";
+
+    await request(app)
+      .post(`/api/events/${eventA.id}/book`)
+      .set("Authorization", `Bearer ${userToken}`)
+      .set("Idempotency-Key", idempotencyKey)
+      .send({ tickets: 2 })
+      .expect(201);
+
+    const diffTicketsRes = await request(app)
+      .post(`/api/events/${eventA.id}/book`)
+      .set("Authorization", `Bearer ${userToken}`)
+      .set("Idempotency-Key", idempotencyKey)
+      .send({ tickets: 4 })
+      .expect(409);
+
+    expect(diffTicketsRes.body.error.code).toBe("CONFLICT");
+
+    await request(app)
+      .post(`/api/events/${eventB.id}/book`)
+      .set("Authorization", `Bearer ${userToken}`)
+      .set("Idempotency-Key", idempotencyKey)
+      .send({ tickets: 2 })
+      .expect(409);
+
+    await request(app)
+      .post(`/api/events/${eventA.id}/book`)
+      .set("Authorization", `Bearer ${userToken}`)
+      .set("Idempotency-Key", "invalid key with spaces")
+      .send({ tickets: 1 })
+      .expect(400);
+  });
+
+  it("20. IDEMPOTENCY: isolates keys per user and handles simultaneous duplicate requests safely", async () => {
+    const event = await createSampleEvent({
+      eventCode: "EVT-IDEMP-RACE",
+      totalSeats: 10,
+      availableSeats: 10,
+    });
+    const otherUser = await createAuthenticatedUser(Role.USER);
+    const idempotencyKey = "same-key-concurrent";
+
+    const [res1, res2] = await Promise.all([
+      request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set("Authorization", `Bearer ${userToken}`)
+        .set("Idempotency-Key", idempotencyKey)
+        .send({ tickets: 2 }),
+      request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set("Authorization", `Bearer ${userToken}`)
+        .set("Idempotency-Key", idempotencyKey)
+        .send({ tickets: 2 }),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 201]);
+    expect(res1.body.data.id).toBe(res2.body.data.id);
+
+    // A different user with the same Idempotency-Key gets their own booking.
+    const otherRes = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set("Authorization", `Bearer ${otherUser.token}`)
+      .set("Idempotency-Key", idempotencyKey)
+      .send({ tickets: 2 })
+      .expect(201);
+
+    expect(otherRes.body.data.id).not.toBe(res1.body.data.id);
+
+    const dbEvent = await getTestPrisma().event.findUnique({
+      where: { id: event.id },
+    });
+    expect(dbEvent?.availableSeats).toBe(6);
+  });
+
+  it("21. LOCK TIMEOUT: fails fast with 503 LOCK_TIMEOUT when event row lock is held past lockTimeoutMs", async () => {
+    const event = await createSampleEvent({
+      eventCode: "EVT-LOCK-TIMEOUT",
+      totalSeats: 10,
+      availableSeats: 10,
+    });
+
+    let releaseLock!: () => void;
+    const lockReleased = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    let notifyLockAcquired!: () => void;
+    const lockAcquired = new Promise<void>((resolve) => {
+      notifyLockAcquired = resolve;
+    });
+
+    const holderTx = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM events WHERE id = ${event.id}::uuid FOR UPDATE
+      `;
+      notifyLockAcquired();
+      await lockReleased;
+    });
+
+    await lockAcquired;
+
+    try {
+      await expect(
+        bookEventTickets(userId, event.id, 1, undefined, { lockTimeoutMs: 75 })
+      ).rejects.toMatchObject({
+        name: ServiceUnavailableError.name,
+        statusCode: 503,
+        code: "LOCK_TIMEOUT",
+      });
+    } finally {
+      releaseLock();
+      await holderTx;
+    }
+
+    const dbEvent = await getTestPrisma().event.findUnique({
+      where: { id: event.id },
+    });
+    expect(dbEvent?.availableSeats).toBe(10);
+  });
+
+  it("22. ATOMIC OVERFLOW GUARD: rejects bookings exceeding DECIMAL(10, 2) max total without decrementing seats", async () => {
+    const event = await createSampleEvent({
+      eventCode: "EVT-OVERFLOW",
+      ticketPrice: "99999999.99",
+      totalSeats: 10,
+      availableSeats: 10,
+    });
+
+    const res = await request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set("Authorization", `Bearer ${userToken}`)
+      .send({ tickets: 2 })
+      .expect(400);
+
+    expect(res.body.error.message).toMatch(/maximum supported amount/i);
+
+    const dbEvent = await getTestPrisma().event.findUnique({
+      where: { id: event.id },
+    });
+    expect(dbEvent?.availableSeats).toBe(10);
   });
 });

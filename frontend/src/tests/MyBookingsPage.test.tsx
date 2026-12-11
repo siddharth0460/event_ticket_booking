@@ -333,4 +333,55 @@ describe("My Bookings Page", () => {
       /cannot cancel booking after event has started/i
     );
   });
+
+  it("9. paginates multi-page booking history and formats exact totalPriceCents", async () => {
+    const exactCentsBooking: BookingItem = {
+      ...confirmedBooking,
+      id: "bkg-cents-1",
+      totalPrice: 149.96,
+      totalPriceDecimal: "149.97",
+      totalPriceCents: 14997,
+    };
+    const page2Booking: BookingItem = {
+      ...cancelledBooking,
+      id: "bkg-page2-1",
+      totalPrice: 40,
+      totalPriceDecimal: "40.00",
+      totalPriceCents: 4000,
+    };
+
+    const getSpy = vi.spyOn(apiClient, "get").mockImplementation(async (url, config) => {
+      if (url === "/auth/me") {
+        return { data: { success: true, data: sampleUser } };
+      }
+      if (url === "/bookings/me") {
+        const page = (config as { params?: { page?: number } } | undefined)?.params?.page ?? 1;
+        return {
+          data: {
+            success: true,
+            data: page === 2 ? [page2Booking] : [exactCentsBooking],
+            meta: {
+              page,
+              limit: 10,
+              total: 11,
+              totalPages: 2,
+            },
+          },
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const { user } = renderMyBookings();
+
+    expect(await screen.findByText("$149.97")).toBeInTheDocument();
+    expect(screen.getByText(/11 bookings/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^next$/i }));
+
+    expect(await screen.findByText(/bkg-page2-1/i)).toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith("/bookings/me", {
+      params: { page: 2, limit: 10 },
+    });
+  });
 });

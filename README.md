@@ -102,7 +102,7 @@ The backend cleanly separates HTTP transport (`routes` -> `validators` -> `contr
 
 ## 6. Database Design & ER Diagram
 
-Core schema defined in [backend/prisma/schema.prisma](backend/prisma/schema.prisma) and initialized via [backend/prisma/migrations/20261210231618_init/migration.sql](backend/prisma/migrations/20261210231618_init/migration.sql).
+Core schema defined in [backend/prisma/schema.prisma](backend/prisma/schema.prisma) and initialized/evolved via [20261210231618_init](backend/prisma/migrations/20261210231618_init/migration.sql) and [20261211193723_add_booking_idempotency_key](backend/prisma/migrations/20261211193723_add_booking_idempotency_key/migration.sql).
 
 ### ER Diagram
 
@@ -140,6 +140,7 @@ erDiagram
         int tickets "INT > 0"
         decimal total_price "DECIMAL(10,2) >= 0"
         enum status "BookingStatus: CONFIRMED | CANCELLED"
+        varchar idempotency_key "NULLABLE (128), UNIQUE with user_id"
         timestamptz booked_at
         timestamptz updated_at
     }
@@ -149,7 +150,7 @@ erDiagram
 ```
 
 ### Key Constraints & Indexes
-- **Unique constraints:** `users.email`, `events.event_code`
+- **Unique constraints:** `users.email`, `events.event_code`, `bookings(user_id, idempotency_key)` (PostgreSQL treats `NULL` keys as distinct so non-idempotent bookings remain unrestricted)
 - **Referential integrity:** `ON DELETE RESTRICT` on `bookings.user_id` and `bookings.event_id` so users or events with bookings cannot be deleted
 - **PostgreSQL `CHECK` constraints:**
   - `chk_events_ticket_price_non_negative` (`ticket_price >= 0`)
@@ -168,7 +169,9 @@ erDiagram
 event_ticket_booking/
 ├── backend/
 │   ├── prisma/
-│   │   ├── migrations/20261210231618_init/migration.sql
+│   │   ├── migrations/
+│   │   │   ├── 20261210231618_init/migration.sql
+│   │   │   └── 20261211193723_add_booking_idempotency_key/migration.sql
 │   │   ├── schema.prisma
 │   │   └── seed.ts
 │   ├── src/
@@ -221,7 +224,8 @@ event_ticket_booking/
 │   ├── DATABASE_DESIGN.md
 │   ├── DEPLOYMENT.md
 │   ├── INTEGRATION_TEST_PLAN.md
-│   └── PROJECT_PLAN.md
+│   ├── PROJECT_PLAN.md
+│   └── TEST_REPORT.md
 ├── prompts/                 # Reserved for standalone AI prompt logs
 ├── screenshots/             # Reserved for UI screenshots
 ├── .gitignore
@@ -249,11 +253,11 @@ Base prefix: `/api`
 | `PUT` | `/api/events/:id` | Bearer JWT | `ADMIN` | Update event details / adjust capacity |
 | `DELETE` | `/api/events/:id` | Bearer JWT | `ADMIN` | Delete an event (rejected with `409` if bookings exist) |
 | `POST` | `/api/events/:id/add-seats` | Bearer JWT | `ADMIN` | Increment `totalSeats` and `availableSeats` for an upcoming event |
-| `POST` | `/api/events/:id/book` | Bearer JWT | `USER` / `ADMIN` | Book `tickets` (`>= 1` integer) for an upcoming event |
-| `GET` | `/api/bookings/me` | Bearer JWT | Owner | List authenticated user's bookings with event metadata |
+| `POST` | `/api/events/:id/book` | Bearer JWT | `USER` / `ADMIN` | Book `tickets` (`>= 1` integer) for an upcoming event; supports optional `Idempotency-Key` header (`201` created / `200` + `Idempotency-Replayed: true`) and `503 LOCK_TIMEOUT` |
+| `GET` | `/api/bookings/me` | Bearer JWT | Owner | List paginated authenticated user's bookings (`status`, `page`, `limit`) with event metadata & exact monetary fields |
 | `POST` | `/api/bookings/:id/cancel` | Bearer JWT | Owner only | Cancel a `CONFIRMED` booking before event start & restore seats |
 
-Standard success payloads return `{ "success": true, "data": ... }` (plus `"meta"` on paginated event queries). Errors return `{ "success": false, "error": { "code", "message", "details"? } }`.
+Standard success payloads return `{ "success": true, "data": ... }` (plus `"meta"` on paginated event and booking queries). Errors return `{ "success": false, "error": { "code", "message", "details"? } }`. Booking DTOs include `totalPrice`, exact decimal string `totalPriceDecimal`, and integer `totalPriceCents`.
 
 ---
 
@@ -268,23 +272,27 @@ Standard success payloads return `{ "success": true, "data": ... }` (plus `"meta
 
 ## 10. Booking Transaction & Concurrency Control
 
-Both booking creation and cancellation execute inside `prisma.$transaction(async (tx) => ...)` in [booking.service.ts](backend/src/services/booking.service.ts):
+Both booking creation and cancellation execute inside `runBookingTransaction` (`prisma.$transaction` with `SELECT set_config('lock_timeout', '3000ms', true)`, `maxWait: 5000`, `timeout: 10000`) in [booking.service.ts](backend/src/services/booking.service.ts):
 
 ### Ticket Booking (`POST /api/events/:id/book`)
-1. Confirms the authenticated `userId` exists in `users` (`401` if orphaned).
-2. Acquires an exclusive PostgreSQL row lock on the target event:
+1. **Idempotency pre-check & race recovery:** If an optional `Idempotency-Key` header is sent (also generated per attempt in [BookingPanel.tsx](frontend/src/components/bookings/BookingPanel.tsx)), `(userId, idempotencyKey)` is checked before and inside the transaction (plus `P2002` unique-constraint recovery). Matching retries return `200 OK` with `Idempotency-Replayed: true` without double-booking; mismatched payloads (`eventId` or `tickets`) fail with `409 Conflict`.
+2. Confirms the authenticated `userId` exists in `users` (`401` if orphaned).
+3. Executes a single-statement conditional atomic `UPDATE ... RETURNING` on `events` so row locks are held only for the seat decrement + booking insert (no multi-round-trip `SELECT ... FOR UPDATE` hold):
    ```sql
-   SELECT id, ticket_price, available_seats, (event_date <= NOW()) AS has_started
-   FROM events
-   WHERE id = $1::uuid
-   FOR UPDATE
+   UPDATE events
+   SET available_seats = available_seats - $1::integer, updated_at = NOW()
+   WHERE id = $2::uuid
+     AND event_date > NOW()
+     AND available_seats >= $1::integer
+     AND (ticket_price * $1::integer) <= $3::numeric(10, 2)
+   RETURNING id, ticket_price
    ```
-3. Rejects nonexistent events (`404`), started/past events evaluated against PostgreSQL `NOW()` (`400`), insufficient seats (`409`), and totals exceeding `DECIMAL(10, 2)` (`99,999,999.99`, `400`).
-4. Computes `totalPrice = ticket_price * tickets` as a `Prisma.Decimal` snapshot, decrements `availableSeats`, and inserts a `CONFIRMED` booking atomically.
+4. If `0` rows match, a non-locking diagnostic lookup disambiguates nonexistent events (`404`), started/past events evaluated against PostgreSQL `NOW()` (`400`), insufficient seats (`409`), and totals exceeding `DECIMAL(10, 2)` (`99,999,999.99`, `400`). If lock contention exceeds `lock_timeout` (PostgreSQL `55P03`), the transaction fails fast with `503 LOCK_TIMEOUT`.
+5. Computes `totalPrice = ticket_price * tickets` as a `Prisma.Decimal` snapshot and serializes `totalPrice`, exact `totalPriceDecimal` (`"149.97"`), and integer `totalPriceCents` (`14997`).
 
 ### Concurrent Requests & Cancellation (`POST /api/bookings/:id/cancel`)
-- When simultaneous booking requests arrive for the same event (verified in `booking.test.ts` with 10 concurrent users requesting 2 tickets each on a 5-seat event), PostgreSQL serializes transactions on the locked `events` row: transactions commit sequentially, exactly 2 succeed, 8 receive `409 Conflict`, and 1 seat remains without ever going negative.
-- For cancellation, `cancelUserBooking` locks `bookings` first (`FOR UPDATE`), checks ownership (`403` if `booking.user_id !== userId`) and `CONFIRMED` status (`409` if already cancelled), then locks `events` (`FOR UPDATE`) and validates `event_date > NOW()` before setting `status = CANCELLED` and incrementing `availableSeats`. Concurrent duplicate cancellations serialize cleanly so seats are restored at most once.
+- When simultaneous booking requests arrive for the same event (verified in `booking.test.ts` with 10 concurrent users requesting 2 tickets each on a 5-seat event), PostgreSQL serializes row updates cleanly: transactions commit sequentially, exactly 2 succeed, 8 receive `409 Conflict`, and 1 seat remains without ever going negative.
+- For cancellation, `cancelUserBooking` runs inside `runBookingTransaction` (`lock_timeout` protected), locks `bookings` first (`FOR UPDATE`), checks ownership (`403` if `booking.user_id !== userId`) and `CONFIRMED` status (`409` if already cancelled), then locks `events` (`FOR UPDATE`) and validates `event_date > NOW()` before setting `status = CANCELLED` and incrementing `availableSeats`. Concurrent duplicate cancellations serialize cleanly so seats are restored at most once.
 
 ---
 
@@ -385,9 +393,9 @@ Full suite breakdown, commands, and per-file counts are documented in [docs/TEST
 
 | Suite | Command | Suites / Files | Tests Passed | Failed | Skipped | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Backend** | `npm run test:coverage -- --verbose` | 13 / 13 | 90 / 90 | 0 | 0 | 92.55% | 74.09% | 97.75% | 92.32% |
-| **Frontend** | `npm run test:coverage` | 7 / 7 | 51 / 51 | 0 | 0 | 93.93% | 88.32% | 86.75% | 93.93% |
-| **Combined** | — | **20 / 20** | **141 / 141** | **0** | **0** | — | — | — | — |
+| **Backend** | `npm run test:coverage -- --verbose` | 13 / 13 | 98 / 98 | 0 | 0 | 92.7% | 75% | 97.95% | 92.5% |
+| **Frontend** | `npm run test:coverage` | 7 / 7 | 56 / 56 | 0 | 0 | 92.32% | 86.89% | 85.44% | 92.32% |
+| **Combined** | — | **20 / 20** | **154 / 154** | **0** | **0** | — | — | — | — |
 
 Both `npm run typecheck` (`tsc --noEmit`) and production builds (`backend`: `npm run build:prod`; `frontend`: `npm run build`) pass with `0` errors.
 

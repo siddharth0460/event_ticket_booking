@@ -42,13 +42,18 @@ export interface BookingItem {
   eventId: string;
   tickets: number;
   totalPrice: number;
+  totalPriceDecimal?: string;
+  totalPriceCents?: number;
   status: BookingStatus;
   bookedAt: string;
   updatedAt: string;
   event?: Pick<
     EventItem,
     "id" | "eventCode" | "name" | "venue" | "category" | "eventDate" | "ticketPrice"
-  >;
+  > & {
+    ticketPriceDecimal?: string;
+    ticketPriceCents?: number;
+  };
 }
 
 export interface PaginationMeta {

@@ -178,9 +178,15 @@ describe("Ticket Booking Interface (BookingPanel & EventDetailPage)", () => {
     );
     await user.click(screen.getByRole("button", { name: /confirm booking/i }));
 
-    expect(postSpy).toHaveBeenCalledWith(`/events/${initialEvent.id}/book`, {
-      tickets: 2,
-    });
+    expect(postSpy).toHaveBeenCalledWith(
+      `/events/${initialEvent.id}/book`,
+      { tickets: 2 },
+      {
+        headers: {
+          "Idempotency-Key": expect.any(String),
+        },
+      }
+    );
 
     expect(await screen.findByText(/booking confirmed!/i)).toBeInTheDocument();
     expect(screen.getByText(/reference id: bkg-999/i)).toBeInTheDocument();
@@ -251,5 +257,60 @@ describe("Ticket Booking Interface (BookingPanel & EventDetailPage)", () => {
       expect(getSpy).toHaveBeenCalledTimes(2);
       expect(screen.getByText("1 of 10 seats left")).toBeInTheDocument();
     });
+  });
+
+  it("9. reuses the same Idempotency-Key across transient network failure retries, then rotates on success", async () => {
+    const event = createFutureEvent({ availableSeats: 10 });
+    const confirmedBooking: BookingItem = {
+      id: "bkg-retry-1",
+      userId: "usr-1",
+      eventId: event.id,
+      tickets: 1,
+      totalPrice: 49.99,
+      status: "CONFIRMED",
+      bookedAt: "2026-12-11T06:00:00.000Z",
+      updatedAt: "2026-12-11T06:00:00.000Z",
+    };
+
+    const networkErr = new AxiosError("Network Error", "ERR_NETWORK");
+    const postSpy = vi
+      .spyOn(apiClient, "post")
+      .mockRejectedValueOnce(networkErr)
+      .mockResolvedValueOnce({ data: { success: true, data: confirmedBooking } })
+      .mockResolvedValueOnce({ data: { success: true, data: confirmedBooking } });
+
+    const { user } = renderWithUser(<BookingPanel event={event} />);
+    const submitBtn = screen.getByRole("button", { name: /confirm booking/i });
+
+    await user.click(submitBtn);
+    expect(
+      await screen.findByText(/unable to connect right now/i)
+    ).toBeInTheDocument();
+
+    // Retrying after a network error must send the exact same Idempotency-Key.
+    await user.click(submitBtn);
+    expect(await screen.findByText(/booking confirmed!/i)).toBeInTheDocument();
+
+    const firstKey = (
+      postSpy.mock.calls[0]?.[2] as { headers?: Record<string, string> }
+    )?.headers?.["Idempotency-Key"];
+    const retryKey = (
+      postSpy.mock.calls[1]?.[2] as { headers?: Record<string, string> }
+    )?.headers?.["Idempotency-Key"];
+
+    expect(firstKey).toEqual(expect.any(String));
+    expect(retryKey).toBe(firstKey);
+
+    // Submitting a brand-new booking afterwards must use a fresh Idempotency-Key.
+    await user.click(submitBtn);
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledTimes(3);
+    });
+
+    const nextKey = (
+      postSpy.mock.calls[2]?.[2] as { headers?: Record<string, string> }
+    )?.headers?.["Idempotency-Key"];
+    expect(nextKey).toEqual(expect.any(String));
+    expect(nextKey).not.toBe(firstKey);
   });
 });

@@ -1,7 +1,11 @@
 import type { Request, Response } from "express";
 import * as bookingService from "../services/booking.service";
 import { UnauthorizedError } from "../utils/AppError";
-import type { BookTicketsInput } from "../validators/booking.validator";
+import {
+  parseIdempotencyKeyHeader,
+  type BookTicketsInput,
+  type GetMyBookingsQuery,
+} from "../validators/booking.validator";
 
 export async function bookTickets(req: Request, res: Response): Promise<void> {
   if (!req.user) {
@@ -10,12 +14,25 @@ export async function bookTickets(req: Request, res: Response): Promise<void> {
 
   const { id: eventId } = res.locals.validatedParams as { id: string };
   const { tickets } = req.body as BookTicketsInput;
+  const idempotencyKey = parseIdempotencyKeyHeader(
+    req.headers["idempotency-key"]
+  );
 
-  const booking = await bookingService.bookEventTickets(
+  const { booking, replayed } = await bookingService.bookEventTickets(
     req.user.id,
     eventId,
-    tickets
+    tickets,
+    idempotencyKey
   );
+
+  if (replayed) {
+    res.setHeader("Idempotency-Replayed", "true");
+    res.status(200).json({
+      success: true,
+      data: booking,
+    });
+    return;
+  }
 
   res.status(201).json({
     success: true,
@@ -31,10 +48,15 @@ export async function getMyBookings(
     throw new UnauthorizedError("Authentication required");
   }
 
-  const bookings = await bookingService.getUserBookings(req.user.id);
+  const query = (res.locals.validatedQuery as GetMyBookingsQuery | undefined) ?? {
+    page: 1,
+    limit: 20,
+  };
+  const result = await bookingService.getUserBookings(req.user.id, query);
   res.status(200).json({
     success: true,
-    data: bookings,
+    data: result.bookings,
+    meta: result.meta,
   });
 }
 

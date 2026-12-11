@@ -1,9 +1,11 @@
-export function formatCurrency(amount: number): string {
+export function formatCurrency(amount: number, cents?: number): string {
+  const resolvedAmount =
+    typeof cents === "number" && Number.isFinite(cents) ? cents / 100 : amount;
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: 2,
-  }).format(amount);
+  }).format(resolvedAmount);
 }
 
 export function formatEventDate(isoDate: string): string {

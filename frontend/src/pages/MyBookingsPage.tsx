@@ -7,13 +7,23 @@ import { ConfirmDialog } from "../components/common/ConfirmDialog";
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorAlert } from "../components/common/ErrorAlert";
 import { LoadingSpinner } from "../components/common/LoadingSpinner";
-import { cancelBooking, fetchMyBookings } from "../services/bookingService";
+import { Pagination } from "../components/common/Pagination";
+import { cancelBooking, fetchMyBookingsPage } from "../services/bookingService";
 import { fetchEventById } from "../services/eventService";
-import type { BookingItem } from "../types/api.types";
+import type { BookingItem, PaginationMeta } from "../types/api.types";
 import { getApiErrorMessage } from "../utils/errorParser";
+
+const BOOKINGS_PAGE_SIZE = 10;
 
 export function MyBookingsPage() {
   const [bookings, setBookings] = useState<BookingItem[]>([]);
+  const [page, setPage] = useState<number>(1);
+  const [meta, setMeta] = useState<PaginationMeta>({
+    page: 1,
+    limit: BOOKINGS_PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+  });
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -22,27 +32,34 @@ export function MyBookingsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
-  const loadBookings = useCallback(async (silent = false) => {
-    if (!silent) {
-      setIsLoading(true);
-    }
-    setLoadError(null);
+  const loadBookings = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoading(true);
+      }
+      setLoadError(null);
 
-    try {
-      const data = await fetchMyBookings();
-      setBookings(data);
-    } catch (err) {
-      if (!silent) {
-        setLoadError(
-          getApiErrorMessage(err, "Unable to load your booking history.")
-        );
+      try {
+        const result = await fetchMyBookingsPage({
+          page,
+          limit: BOOKINGS_PAGE_SIZE,
+        });
+        setBookings(result.bookings);
+        setMeta(result.meta);
+      } catch (err) {
+        if (!silent) {
+          setLoadError(
+            getApiErrorMessage(err, "Unable to load your booking history.")
+          );
+        }
+      } finally {
+        if (!silent) {
+          setIsLoading(false);
+        }
       }
-    } finally {
-      if (!silent) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
+    },
+    [page]
+  );
 
   useEffect(() => {
     void loadBookings(false);
@@ -209,6 +226,16 @@ export function MyBookingsPage() {
               </div>
             )}
           </section>
+
+          {meta.totalPages > 1 && (
+            <Pagination
+              page={meta.page}
+              totalPages={meta.totalPages}
+              total={meta.total}
+              itemLabel="bookings"
+              onPageChange={(nextPage) => setPage(nextPage)}
+            />
+          )}
         </div>
       )}
 

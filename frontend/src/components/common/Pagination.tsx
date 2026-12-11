@@ -4,6 +4,7 @@ export interface PaginationProps {
   page: number;
   totalPages: number;
   total: number;
+  itemLabel?: string;
   onPageChange: (nextPage: number) => void;
 }
 
@@ -11,6 +12,7 @@ export function Pagination({
   page,
   totalPages,
   total,
+  itemLabel = "events",
   onPageChange,
 }: PaginationProps) {
   if (totalPages <= 1 && total === 0) {
@@ -27,7 +29,9 @@ export function Pagination({
       <p className="text-sm tabular-nums text-slate-600">
         Page <span className="font-semibold text-slate-900">{page}</span> of{" "}
         <span className="font-semibold text-slate-900">{safeTotalPages}</span>{" "}
-        <span className="text-slate-600">({total} events)</span>
+        <span className="text-slate-600">
+          ({total} {itemLabel})
+        </span>
       </p>
 
       <div className="flex items-center gap-2">
