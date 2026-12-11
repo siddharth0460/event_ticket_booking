@@ -66,20 +66,21 @@ export function EventsDashboardPage() {
 
   const debouncedName = useDebounce(filters.name, 250);
   const debouncedVenue = useDebounce(filters.venue, 250);
+  const debouncedMinPrice = useDebounce(filters.minPrice, 250);
+  const debouncedMaxPrice = useDebounce(filters.maxPrice, 250);
 
   const effectiveFilters = useMemo<EventFilterState>(
     () => ({
       ...filters,
       name: debouncedName,
       venue: debouncedVenue,
+      minPrice: debouncedMinPrice,
+      maxPrice: debouncedMaxPrice,
     }),
-    [filters, debouncedName, debouncedVenue]
+    [filters, debouncedName, debouncedVenue, debouncedMinPrice, debouncedMaxPrice]
   );
 
-  const rangeError = useMemo(
-    () => getFilterRangeError(effectiveFilters),
-    [effectiveFilters]
-  );
+  const rangeError = useMemo(() => getFilterRangeError(filters), [filters]);
 
   const handleFilterChange = useCallback(
     <K extends keyof EventFilterState>(

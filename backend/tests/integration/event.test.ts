@@ -254,6 +254,37 @@ describe("Event Management API Integration", () => {
         .set("Authorization", `Bearer ${userToken}`);
       expect(invalidPrice.status).toBe(400);
     });
+
+    it("returns empty data array with total=0 when search has no matches, and fetches single event by id", async () => {
+      const emptySearch = await request(app)
+        .get("/api/events/search?name=NonexistentEventXYZ")
+        .set("Authorization", `Bearer ${userToken}`);
+      expect(emptySearch.status).toBe(200);
+      expect(emptySearch.body.data).toEqual([]);
+      expect(emptySearch.body.meta.total).toBe(0);
+
+      const listRes = await request(app)
+        .get("/api/events")
+        .set("Authorization", `Bearer ${userToken}`)
+        .expect(200);
+      const firstId = listRes.body.data[0].id as string;
+
+      const detailRes = await request(app)
+        .get(`/api/events/${firstId}`)
+        .set("Authorization", `Bearer ${userToken}`);
+      expect(detailRes.status).toBe(200);
+      expect(detailRes.body.data.id).toBe(firstId);
+
+      const notFoundRes = await request(app)
+        .get("/api/events/00000000-0000-4000-8000-000000000000")
+        .set("Authorization", `Bearer ${userToken}`);
+      expect(notFoundRes.status).toBe(404);
+
+      const badIdRes = await request(app)
+        .get("/api/events/not-a-uuid")
+        .set("Authorization", `Bearer ${userToken}`);
+      expect(badIdRes.status).toBe(400);
+    });
   });
 
   describe("PUT /api/events/:id, DELETE /api/events/:id, POST /api/events/:id/add-seats", () => {
@@ -375,6 +406,25 @@ describe("Event Management API Integration", () => {
         .set("Authorization", `Bearer ${userToken}`)
         .send({ additionalSeats: 10 });
       expect(addSeatsRes.status).toBe(403);
+    });
+
+    it("17. rejects adding seats with invalid count or onto a past event (400)", async () => {
+      const futureEvent = await createSampleEvent({ eventCode: "EVT-ADD-BAD" });
+      const badCountRes = await request(app)
+        .post(`/api/events/${futureEvent.id}/add-seats`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ additionalSeats: 0 });
+      expect(badCountRes.status).toBe(400);
+
+      const pastEvent = await createSampleEvent({
+        eventCode: "EVT-ADD-PAST",
+        eventDate: new Date(Date.now() - 60_000),
+      });
+      const pastRes = await request(app)
+        .post(`/api/events/${pastEvent.id}/add-seats`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ additionalSeats: 10 });
+      expect(pastRes.status).toBe(400);
     });
   });
 });

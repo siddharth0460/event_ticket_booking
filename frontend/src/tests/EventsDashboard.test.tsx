@@ -277,4 +277,42 @@ describe("Events Dashboard", () => {
       },
     });
   });
+
+  it("8b. displays inline range validation error and avoids invalid API queries when minPrice > maxPrice", async () => {
+    const getSpy = vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: {
+        success: true,
+        data: [sampleEvents[0]],
+        meta: { page: 1, limit: 9, total: 1, totalPages: 1 },
+      },
+    });
+
+    const { user } = renderDashboard();
+    await screen.findByText("Midnight Jazz Live");
+
+    await user.type(screen.getByLabelText(/min price/i), "200");
+    await user.type(screen.getByLabelText(/max price/i), "50");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /minimum price cannot exceed maximum price/i
+    );
+    expect(getSpy).not.toHaveBeenCalledWith("/events/search", {
+      params: expect.objectContaining({ minPrice: 200, maxPrice: 50 }),
+    });
+  });
+
+  it("9. offers a Sign In CTA when an unauthenticated user hits a 401 error on /events", async () => {
+    vi.spyOn(apiClient, "get").mockRejectedValueOnce(
+      new Error("Missing or invalid Authorization header")
+    );
+
+    renderDashboard();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /missing or invalid authorization header/i
+    );
+    expect(
+      screen.getByRole("button", { name: /sign in to browse events/i })
+    ).toBeInTheDocument();
+  });
 });

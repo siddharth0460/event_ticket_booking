@@ -180,6 +180,40 @@ describe("Authentication Pages, Session Handling & Route Guards", () => {
     expect(sessionStorage.getItem(TOKEN_STORAGE_KEY)).toBe(validToken);
   });
 
+  it("4b. displays duplicate email 409 API error during registration", async () => {
+    const conflictError = new AxiosError(
+      "Conflict",
+      "ERR_BAD_REQUEST",
+      undefined,
+      undefined,
+      {
+        status: 409,
+        statusText: "Conflict",
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: {
+          success: false,
+          error: {
+            code: "CONFLICT",
+            message: "Email is already registered",
+          },
+        },
+      }
+    );
+    vi.spyOn(authService, "registerUser").mockRejectedValueOnce(conflictError);
+
+    const { user } = renderApp(["/register"]);
+    await user.type(screen.getByLabelText(/full name/i), "Alice Johnson");
+    await user.type(screen.getByLabelText(/email address/i), "alice@example.com");
+    await user.type(screen.getByLabelText(/^password$/i), "StrongPass123");
+    await user.type(screen.getByLabelText(/confirm password/i), "StrongPass123");
+    await user.click(screen.getByRole("button", { name: /create account/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /email is already registered/i
+    );
+  });
+
   it("5. protects authenticated routes and allows valid hydrated sessions", async () => {
     // Unauthenticated access redirects to /login
     renderApp(["/bookings"]);

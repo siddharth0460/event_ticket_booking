@@ -117,4 +117,28 @@ describe("Frontend Infrastructure & Reusable Components", () => {
     await user.click(screen.getByRole("button", { name: /view event/i }));
     expect(onSelect).toHaveBeenCalledWith(sampleEvent);
   });
+
+  it("toggles responsive mobile navigation menu and renders 404 NotFoundPage for unknown routes", async () => {
+    const { user } = renderWithProviders(
+      <MainLayout>
+        <AppRoutes />
+      </MainLayout>,
+      { initialEntries: ["/does-not-exist"] }
+    );
+
+    expect(
+      screen.getByRole("heading", { name: /page not found/i })
+    ).toBeInTheDocument();
+
+    const menuButton = screen.getByRole("button", {
+      name: /toggle navigation menu/i,
+    });
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(menuButton);
+    expect(menuButton).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("navigation", { name: /mobile navigation/i })
+    ).toBeInTheDocument();
+  });
 });
