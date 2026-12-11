@@ -21,6 +21,7 @@ coverage/
 
 # IDE
 .vscode/
+.vercel/
 
 # Generated files
 *.tsbuildinfo

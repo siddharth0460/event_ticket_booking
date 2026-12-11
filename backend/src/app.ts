@@ -9,6 +9,16 @@ import apiRouter from "./routes";
 
 const app = express();
 
+const trustProxyHops =
+  env.TRUST_PROXY > 0
+    ? env.TRUST_PROXY
+    : env.NODE_ENV === "production"
+      ? 1
+      : 0;
+if (trustProxyHops > 0) {
+  app.set("trust proxy", trustProxyHops);
+}
+
 const allowedOriginSet = new Set(
   env.CORS_ORIGIN.split(",")
     .map((origin) => origin.trim())
