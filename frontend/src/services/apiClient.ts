@@ -1,7 +1,6 @@
 import axios from "axios";
 import { appEnv } from "../utils/env";
-
-export const TOKEN_STORAGE_KEY = "eventpass_auth_token";
+import { clearStoredToken, getStoredToken } from "../utils/tokenStorage";
 
 export const apiClient = axios.create({
   baseURL: appEnv.apiBaseUrl,
@@ -12,7 +11,7 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+  const token = getStoredToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -23,8 +22,15 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      window.dispatchEvent(new Event("auth:unauthorized"));
+      const requestUrl = error.config?.url ?? "";
+      const isCredentialSubmit =
+        requestUrl.includes("/auth/login") ||
+        requestUrl.includes("/auth/register");
+
+      if (!isCredentialSubmit) {
+        clearStoredToken();
+        window.dispatchEvent(new Event("auth:unauthorized"));
+      }
     }
     return Promise.reject(error);
   }

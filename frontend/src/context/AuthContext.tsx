@@ -6,8 +6,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { apiClient, TOKEN_STORAGE_KEY } from "../services/apiClient";
-import type { ApiSuccessResponse, User } from "../types/api.types";
+import * as authService from "../services/authService";
+import type { LoginPayload, RegisterPayload } from "../services/authService";
+import type { User } from "../types/api.types";
+import {
+  clearStoredToken,
+  getStoredToken,
+  isTokenExpired,
+  setStoredToken,
+} from "../utils/tokenStorage";
 
 export interface AuthContextValue {
   user: User | null;
@@ -15,6 +22,8 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isLoading: boolean;
+  login: (payload: LoginPayload) => Promise<User>;
+  register: (payload: RegisterPayload) => Promise<User>;
   setSession: (user: User, token: string) => void;
   logout: () => void;
 }
@@ -23,28 +32,56 @@ export const AuthContext = createContext<AuthContextValue | undefined>(
   undefined
 );
 
+function getInitialValidToken(): string | null {
+  const existing = getStoredToken();
+  if (!existing) {
+    return null;
+  }
+  if (isTokenExpired(existing)) {
+    clearStoredToken();
+    return null;
+  }
+  return existing;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [token, setToken] = useState<string | null>(getInitialValidToken);
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem(TOKEN_STORAGE_KEY)
-  );
   const [isLoading, setIsLoading] = useState<boolean>(() =>
-    Boolean(localStorage.getItem(TOKEN_STORAGE_KEY))
+    Boolean(getInitialValidToken())
   );
 
   const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    clearStoredToken();
     setToken(null);
     setUser(null);
     setIsLoading(false);
   }, []);
 
   const setSession = useCallback((nextUser: User, nextToken: string) => {
-    localStorage.setItem(TOKEN_STORAGE_KEY, nextToken);
+    setStoredToken(nextToken);
     setToken(nextToken);
     setUser(nextUser);
     setIsLoading(false);
   }, []);
+
+  const login = useCallback(
+    async (payload: LoginPayload): Promise<User> => {
+      const result = await authService.loginUser(payload);
+      setSession(result.user, result.token);
+      return result.user;
+    },
+    [setSession]
+  );
+
+  const register = useCallback(
+    async (payload: RegisterPayload): Promise<User> => {
+      const result = await authService.registerUser(payload);
+      setSession(result.user, result.token);
+      return result.user;
+    },
+    [setSession]
+  );
 
   useEffect(() => {
     const handleUnauthorized = () => {
@@ -57,7 +94,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [logout]);
 
   useEffect(() => {
-    if (!token || user) {
+    if (!token) {
+      setIsLoading(false);
+      return;
+    }
+
+    if (isTokenExpired(token)) {
+      logout();
+      return;
+    }
+
+    if (user) {
       setIsLoading(false);
       return;
     }
@@ -65,11 +112,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let isMounted = true;
     setIsLoading(true);
 
-    apiClient
-      .get<ApiSuccessResponse<User>>("/auth/me")
-      .then((res) => {
+    authService
+      .getCurrentUser()
+      .then((serverUser) => {
         if (isMounted) {
-          setUser(res.data.data);
+          setUser(serverUser);
         }
       })
       .catch(() => {
@@ -92,13 +139,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       token,
-      isAuthenticated: Boolean(user && token),
+      isAuthenticated: Boolean(user && token && !isTokenExpired(token)),
       isAdmin: user?.role === "ADMIN",
       isLoading,
+      login,
+      register,
       setSession,
       logout,
     }),
-    [user, token, isLoading, setSession, logout]
+    [user, token, isLoading, login, register, setSession, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

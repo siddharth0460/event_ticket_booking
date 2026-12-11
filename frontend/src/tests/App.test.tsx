@@ -74,7 +74,7 @@ describe("Frontend Infrastructure & Reusable Components", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: /sign in/i })
+      screen.getByRole("heading", { name: /sign in to your account/i })
     ).toBeInTheDocument();
   });
 
