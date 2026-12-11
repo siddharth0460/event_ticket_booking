@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/ui-ux-polish
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  backend-ci:
+    name: Backend CI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_postgres_password
+          POSTGRES_DB: event_booking_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d event_booking_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Configure CI test environment
+        run: |
+          cat <<'EOF' > .env.test
+          NODE_ENV=test
+          PORT=5002
+          CORS_ORIGIN=http://localhost:5173
+          DATABASE_URL="postgresql://postgres:ci_postgres_password@localhost:5432/event_booking_test?schema=public"
+          JWT_SECRET="ci-only-test-jwt-secret-key-at-least-32-characters"
+          JWT_EXPIRES_IN="1h"
+          BCRYPT_SALT_ROUNDS=4
+          EOF
+          cp .env.test .env
+
+      - name: Run Prisma migrations on test database
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://postgres:ci_postgres_password@localhost:5432/event_booking_test?schema=public
+
+      - name: Typecheck and build backend
+        run: |
+          npm run typecheck
+          npm run build:prod
+
+      - name: Run backend test suite with coverage
+        run: npm run test:coverage
+
+  frontend-ci:
+    name: Frontend CI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck and build frontend
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Run frontend test suite with coverage
+        run: npm run test:coverage
