@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingSpinner } from "../components/common/LoadingSpinner";
 import { useAuth } from "../hooks/useAuth";
+import { EventDetailPage } from "../pages/EventDetailPage";
 import { HomePage } from "../pages/HomePage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 
@@ -53,6 +54,7 @@ export function AppRoutes() {
           />
         }
       />
+      <Route path="/events/:id" element={<EventDetailPage />} />
       <Route
         path="/login"
         element={
